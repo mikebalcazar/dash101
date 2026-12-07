@@ -97,7 +97,7 @@ export default function ProveedoresPage() {
                   <span className="hidden sm:block text-right text-xs text-ink-muted tabular-nums">{s?.proyectos || "—"}</span>
                   <span className="hidden sm:block text-right text-xs text-ink-dim tabular-nums">{s && s.acordado > 0 ? formatMonto(s.acordado, "MXN") : "—"}</span>
                   <span className="hidden sm:block text-right text-xs text-ink-dim tabular-nums">{s && s.pagado > 0 ? formatMonto(s.pagado, "MXN") : "—"}</span>
-                  <span className={`text-right text-sm font-medium tabular-nums ${s && s.saldo > 0 ? "text-mauve-900" : "text-ink-muted"}`} data-saldo-proveedor={p.id}>
+                  <span className={`text-right text-sm font-medium tabular-nums ${s && s.saldo > 0 ? "text-mauve-900" : "text-ink-muted"}`} data-saldo-proveedor={s ? p.id : undefined}>
                     {s ? formatMonto(Math.max(0, s.saldo), "MXN") : "—"}
                   </span>
                 </Link>
