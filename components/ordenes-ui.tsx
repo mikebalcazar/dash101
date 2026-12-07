@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { ESTADO_ORDEN, TIPO_ORDEN, vencida, type Orden } from "@/lib/ordenes";
 import { formatMontoExact } from "@/lib/format";
+import { IconReceiptRefund, IconShoppingCart } from "@tabler/icons-react";
 
 const COLOR: Record<Orden["estado"], string> = {
   en_buzon: "bg-sky-50 text-sky-900",
@@ -39,12 +40,12 @@ export function Tipo({ orden }: { orden: Orden }) {
 }
 
 /** A quién se le paga: al proveedor en una compra, a quien la pidió en un
- *  reembolso. Es el renglón chico debajo del concepto. */
+ *  reembolso. En texto (`aQuien`) porque Compras también filtra por él. */
+export const aQuien = (orden: Orden) => orden.tipo === "reembolso"
+  ? `a ${orden.solicitante_nombre || orden.solicitante_correo || "quien lo pidió"}`
+  : orden.proveedor_nombre || "sin proveedor";
 export function AQuien({ orden }: { orden: Orden }) {
-  if (orden.tipo === "reembolso") {
-    return <>a {orden.solicitante_nombre || orden.solicitante_correo || "quien lo pidió"}</>;
-  }
-  return <>{orden.proveedor_nombre || "sin proveedor"}</>;
+  return <>{aQuien(orden)}</>;
 }
 
 /** La fecha máxima de pago, y en rojo si ya se pasó. Se compara por día: una
@@ -97,46 +98,44 @@ export const ETIQUETA = "block text-xs font-medium text-ink-muted mb-1";
 export const BOTON =
   "bg-ink hover:bg-ink/90 text-cream rounded-xl px-4 py-2.5 text-sm font-medium transition disabled:opacity-40";
 
-/** Los renglones del buzón: lo que vence primero arriba (lo ordena el
- *  servidor). Los pinta igual el buzón y el inicio (Mike, 30-sep-2026: «desde
- *  la pantalla principal venga el buzón de todas las órdenes por pagar»). */
+/** La fecha en que se pidió, corta: «2 oct 26». */
+const fechaDeLaOc = (iso: string) =>
+  new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "2-digit", timeZone: "America/Mexico_City" });
+
+/** Los renglones del buzón, uno por orden y en una sola línea (Mike,
+ *  7-dic-2026: «Sobre un renglón dame: Monto - ícono de rembolso o pago -
+ *  proveedor - proyecto - fecha de la OC»). El concepto queda al pasar el
+ *  cursor y completo en el detalle; la vencida se tiñe. Los pinta igual
+ *  Compras, el buzón y el inicio. En el teléfono proveedor y proyecto van uno
+ *  sobre otro en la misma celda. */
 export function FilasBuzon({ filas }: { filas: Orden[] }) {
+  const columnas = "grid grid-cols-[5.5rem_1rem_1fr_3.25rem] sm:grid-cols-[7.5rem_1rem_1fr_1fr_5rem] gap-2 sm:gap-3 items-center";
   return (
     <div className="bg-white border border-black/5 rounded-2xl overflow-hidden">
+      <div className={`${columnas} hidden sm:grid px-4 py-2 text-[10px] uppercase tracking-wide text-ink-muted border-b border-black/5`}>
+        <span className="text-right">Monto</span><span /><span>Proveedor</span><span>Proyecto</span><span className="text-right">Fecha OC</span>
+      </div>
       {filas.map((o) => (
         <Link
           key={o.id}
           href={`/ordenes/${o.id}`}
           data-orden={o.id}
-          className={`flex items-start gap-3 px-4 py-3 border-b border-black/5 last:border-b-0 hover:bg-cream/50 transition ${
+          title={`${o.folio} · ${o.concepto}`}
+          className={`${columnas} px-3 sm:px-4 py-2.5 border-b border-black/5 last:border-b-0 hover:bg-cream/50 transition text-sm ${
             vencida(o) ? "bg-mauve-50/40" : ""
           }`}
         >
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-ink-dim line-clamp-2">{o.concepto}</p>
-            <p className="text-xs text-ink-muted truncate">
-              {o.folio} · <AQuien orden={o} />
-              {o.tipo !== "reembolso" && <> · {o.solicitante_nombre || o.solicitante_correo || "alguien"}</>}
-            </p>
-            <p className="text-xs text-ink-dim truncate"><DeProyecto orden={o} /></p>
-            <p className="text-xs mt-0.5 flex items-center gap-2 flex-wrap">
-              <Vence orden={o} />
-              {o.tipo === "reembolso" && <Tipo orden={o} />}
-              {o.urgente && (
-                <span className="inline-block rounded-lg px-2 py-0.5 text-xs font-medium bg-mauve-50 text-mauve-900">
-                  Urgente
-                </span>
-              )}
-              {!o.con_factura && <span className="text-ink-muted">sin factura</span>}
-            </p>
-          </div>
-          <div className="text-right">
-            <Dinero orden={o} />
-            <div className="mt-1"><Estado orden={o} /></div>
-          </div>
+          <span className="text-right font-medium text-ink-dim tabular-nums">{formatMontoExact(o.monto, o.moneda)}</span>
+          <span data-tipo={o.tipo} aria-label={TIPO_ORDEN[o.tipo]} className="text-ink-muted">
+            {o.tipo === "reembolso" ? <IconReceiptRefund size={16} /> : <IconShoppingCart size={16} />}
+          </span>
+          <span className="min-w-0 sm:contents">
+            <span className="block truncate text-ink-dim"><AQuien orden={o} /></span>
+            <span className="block truncate text-xs sm:text-sm text-ink-muted"><DeProyecto orden={o} /></span>
+          </span>
+          <span className="text-right text-[11px] sm:text-xs text-ink-muted tabular-nums">{fechaDeLaOc(o.creado_at)}</span>
         </Link>
       ))}
     </div>
   );
 }
-

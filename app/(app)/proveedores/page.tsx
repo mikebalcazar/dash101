@@ -71,59 +71,35 @@ export default function ProveedoresPage() {
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        /* Lista, no recuadros (Mike, 7-dic-2026: «Aquí necesito que sea una
+           vista de lista, no por bloques»). El que más se le debe, arriba. */
+        <div className="bg-white border border-black/5 rounded-2xl overflow-hidden" data-lista-proveedores>
+          <div className="hidden sm:grid grid-cols-[1fr_7rem_8rem_8rem_9rem] gap-3 px-4 py-2 text-[10px] uppercase tracking-wide text-ink-muted border-b border-black/5">
+            <span>Proveedor</span><span className="text-right">Proyectos</span><span className="text-right">Acordado</span><span className="text-right">Pagado</span><span className="text-right">Saldo por pagar</span>
+          </div>
           {[...proveedores]
             .sort((a, b) => (saldos?.get(b.id!)?.saldo ?? 0) - (saldos?.get(a.id!)?.saldo ?? 0) || a.nombre.localeCompare(b.nombre))
             .map((p) => {
               const s = saldos?.get(p.id!);
-              const pct = s && s.acordado > 0 ? Math.min(100, (s.pagado / s.acordado) * 100) : 0;
               return (
                 <Link
                   key={p.id}
                   href={`/proveedores/${p.id}`}
                   data-proveedor={p.id}
-                  className="bg-white border border-black/5 rounded-2xl p-4 hover:border-black/20 hover:-translate-y-px transition"
+                  className="grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_7rem_8rem_8rem_9rem] gap-3 items-center px-4 py-2.5 border-b border-black/5 last:border-0 hover:bg-cream/60 transition"
                 >
-                  {/* Como el recuadro del proyecto: el saldo por pagar, grande,
-                      arriba a la derecha; abajo lo acordado y lo pagado. */}
-                  <div className="flex items-start justify-between gap-2 mb-3">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-ink-dim truncate">{p.nombre}</p>
-                      <p className="text-[11px] text-ink-muted truncate">
-                        {p.tipo === "servicios" ? "Servicios" : "Materiales"}{(p.categoria || p.rfc) ? ` · ${p.categoria || p.rfc}` : ""}
-                      </p>
-                      {s && s.proyectos > 0 && (
-                        <span className="inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full bg-cream text-ink-muted">
-                          {s.proyectos} {s.proyectos === 1 ? "proyecto" : "proyectos"}
-                        </span>
-                      )}
-                    </div>
-                    {s && (
-                      <div className="text-right shrink-0" data-saldo-proveedor={p.id}>
-                        <p className="text-[10px] text-ink-muted uppercase tracking-wide">Saldo por pagar</p>
-                        <p className="text-xl sm:text-2xl font-medium text-mauve-900 tabular-nums leading-tight">
-                          {formatMonto(Math.max(0, s.saldo), "MXN")}
-                        </p>
-                      </div>
-                    )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-ink-dim truncate">{p.nombre}</p>
+                    <p className="text-[11px] text-ink-muted truncate">
+                      {p.tipo === "servicios" ? "Servicios" : "Materiales"}{(p.categoria || p.rfc) ? ` · ${p.categoria || p.rfc}` : ""}
+                    </p>
                   </div>
-                  {s && s.acordado > 0 ? (
-                    <div className="grid grid-cols-2 gap-3 text-[11px]">
-                      <div>
-                        <p className="text-ink-muted">Por pagar acordado</p>
-                        <p className="font-medium text-ink-dim">{formatMonto(s.acordado, "MXN", { short: true })}</p>
-                      </div>
-                      <div>
-                        <p className="text-ink-muted">Pagado</p>
-                        <p className="font-medium text-mauve-900">{formatMonto(s.pagado, "MXN", { short: true })}</p>
-                        <div className="h-1 bg-cream rounded-full mt-1 overflow-hidden">
-                          <div className="h-full bg-mauve-900" style={{ width: `${pct}%` }} />
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-ink-muted">{s ? "Sin cuentas por pagar todavía" : (p.notas || "")}</p>
-                  )}
+                  <span className="hidden sm:block text-right text-xs text-ink-muted tabular-nums">{s?.proyectos || "—"}</span>
+                  <span className="hidden sm:block text-right text-xs text-ink-dim tabular-nums">{s && s.acordado > 0 ? formatMonto(s.acordado, "MXN") : "—"}</span>
+                  <span className="hidden sm:block text-right text-xs text-ink-dim tabular-nums">{s && s.pagado > 0 ? formatMonto(s.pagado, "MXN") : "—"}</span>
+                  <span className={`text-right text-sm font-medium tabular-nums ${s && s.saldo > 0 ? "text-mauve-900" : "text-ink-muted"}`} data-saldo-proveedor={p.id}>
+                    {s ? formatMonto(Math.max(0, s.saldo), "MXN") : "—"}
+                  </span>
                 </Link>
               );
             })}
