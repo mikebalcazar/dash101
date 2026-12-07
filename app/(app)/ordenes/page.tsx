@@ -28,7 +28,7 @@ import { getBuzon, listMisOrdenes, listOrdenesPagadas, type Buzon, type Orden } 
 import { useEmpresa } from "@/lib/empresa-context";
 import { ErrorApi } from "@/lib/api/cliente";
 import { formatMontoExact } from "@/lib/format";
-import { AQuien, DeProyecto, Dinero, Estado, FilasBuzon, Tipo, Vence } from "@/components/ordenes-ui";
+import { AQuien, aQuien, CAJA, DeProyecto, Dinero, Estado, FilasBuzon, Tipo, Vence } from "@/components/ordenes-ui";
 import { IconPlus, IconReceiptRefund, IconShoppingCart } from "@tabler/icons-react";
 
 /** Las devueltas primero; dentro de cada grupo, la más nueva arriba. */
@@ -70,21 +70,55 @@ function FilasMias({ filas }: { filas: Orden[] }) {
   );
 }
 
-function Seccion({ id, titulo, cuantas, total, moneda, vacio, children }: {
-  id: string; titulo: string; cuantas: number; total?: number; moneda: string; vacio: string; children: React.ReactNode;
+/** Una sección de la lista. `plegada`: cerrada hasta que se pica su título
+ *  (Mike, 7-dic-2026: «Las ya pagadas colápsalas abajo»). */
+function Seccion({ id, titulo, cuantas, total, moneda, vacio, plegada, children }: {
+  id: string; titulo: string; cuantas: number; total?: number; moneda: string; vacio: string; plegada?: boolean; children: React.ReactNode;
 }) {
+  const encabezado = (
+    <div className="flex justify-between items-baseline mb-2 gap-3">
+      <h3 className="text-sm font-medium text-ink-dim">
+        {plegada && <span className="text-ink-muted mr-1 inline-block transition group-open:rotate-90">›</span>}
+        {titulo} <span className="text-ink-muted font-normal tabular-nums">{cuantas}</span>
+      </h3>
+      {total !== undefined && cuantas > 0 && (
+        <p className="text-sm font-medium text-ink-dim tabular-nums" data-total={id}>{formatMontoExact(total, moneda)}</p>
+      )}
+    </div>
+  );
+  const cuerpo = cuantas === 0 ? <p className="text-xs text-ink-muted">{vacio}</p> : children;
+  if (plegada) {
+    return (
+      <details className="mb-5 group" data-seccion={id} data-cuantas={cuantas}>
+        <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">{encabezado}</summary>
+        {cuerpo}
+      </details>
+    );
+  }
+  return <section className="mb-5" data-seccion={id} data-cuantas={cuantas}>{encabezado}{cuerpo}</section>;
+}
+
+/* Los filtros de lo pendiente (Mike, 7-dic-2026: «filtrar por proveedor,
+ * proyecto y por quién generó la OC»). Cada uno ofrece sólo lo que hay en el
+ * buzón; «Proveedor» es a quién se le paga, como lo dice el renglón. */
+const FILTROS = [
+  { clave: "proveedor", nombre: "Proveedor", de: aQuien },
+  { clave: "proyecto", nombre: "Proyecto", de: (o: Orden) => o.proyecto_nombre || "Gasto general" },
+  { clave: "quien", nombre: "Quién la pidió", de: (o: Orden) => o.solicitante_nombre || o.solicitante_correo || "—" },
+] as const;
+type Filtro = Record<(typeof FILTROS)[number]["clave"], string>;
+
+function Filtros({ filas, filtro, onCambio }: { filas: Orden[]; filtro: Filtro; onCambio: (f: Filtro) => void }) {
   return (
-    <section className="mb-5" data-seccion={id} data-cuantas={cuantas}>
-      <div className="flex justify-between items-baseline mb-2 gap-3">
-        <h3 className="text-sm font-medium text-ink-dim">
-          {titulo} <span className="text-ink-muted font-normal tabular-nums">{cuantas}</span>
-        </h3>
-        {total !== undefined && cuantas > 0 && (
-          <p className="text-sm font-medium text-ink-dim tabular-nums" data-total={id}>{formatMontoExact(total, moneda)}</p>
-        )}
-      </div>
-      {cuantas === 0 ? <p className="text-xs text-ink-muted">{vacio}</p> : children}
-    </section>
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3" data-filtros-por-pagar>
+      {FILTROS.map((f) => (
+        <select key={f.clave} aria-label={f.nombre} value={filtro[f.clave]} className={CAJA}
+          onChange={(e) => onCambio({ ...filtro, [f.clave]: e.target.value })}>
+          <option value="">{f.nombre}: todos</option>
+          {[...new Set(filas.map(f.de))].sort((a, b) => a.localeCompare(b)).map((v) => <option key={v} value={v}>{v}</option>)}
+        </select>
+      ))}
+    </div>
   );
 }
 
@@ -94,6 +128,7 @@ export default function OrdenesPage() {
   const [puedoPagar, setPuedoPagar] = useState(false);
   const [buzon, setBuzon] = useState<Buzon | null>(null);
   const [pagadas, setPagadas] = useState<{ filas: Orden[]; total: number }>({ filas: [], total: 0 });
+  const [filtro, setFiltro] = useState<Filtro>({ proveedor: "", proyecto: "", quien: "" });
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const moneda = empresa?.moneda ?? "MXN";
@@ -137,6 +172,8 @@ export default function OrdenesPage() {
   // final y sin total, porque ya no son dinero.
   const miasCanceladas = ordenadas.filter((o) => o.estado === "cancelada");
   const suma = (filas: Orden[]) => filas.reduce((s, o) => s + o.monto, 0);
+  const filtrando = FILTROS.some((f) => filtro[f.clave]);
+  const porPagar = (buzon?.filas ?? []).filter((o) => FILTROS.every((f) => !filtro[f.clave] || f.de(o) === filtro[f.clave]));
 
   return (
     <div>
@@ -174,15 +211,17 @@ export default function OrdenesPage() {
         <div className="text-sm text-ink-muted">Cargando…</div>
       ) : puedoPagar && buzon ? (
         <>
-          <Seccion id="por-pagar" titulo="Por pagar" cuantas={buzon.filas.length} total={buzon.total} moneda={moneda} vacio="Nada por pagar.">
-            <FilasBuzon filas={buzon.filas} />
+          {buzon.filas.length > 0 && <Filtros filas={buzon.filas} filtro={filtro} onCambio={setFiltro} />}
+          <Seccion id="por-pagar" titulo="Por pagar" cuantas={porPagar.length} total={filtrando ? suma(porPagar) : buzon.total} moneda={moneda}
+            vacio={filtrando ? "Nada por pagar con esos filtros." : "Nada por pagar."}>
+            <FilasBuzon filas={porPagar} />
           </Seccion>
           {miasDevueltas.length > 0 && (
             <Seccion id="devueltas" titulo="Lo mío que volvió" cuantas={miasDevueltas.length} moneda={moneda} vacio="">
               <FilasMias filas={miasDevueltas} />
             </Seccion>
           )}
-          <Seccion id="pagadas" titulo="Pagadas" cuantas={pagadas.filas.length} total={pagadas.total} moneda={moneda} vacio="Todavía no se ha pagado ninguna.">
+          <Seccion id="pagadas" titulo="Pagadas" cuantas={pagadas.filas.length} total={pagadas.total} moneda={moneda} vacio="Todavía no se ha pagado ninguna." plegada>
             <FilasBuzon filas={pagadas.filas} />
           </Seccion>
           {miasCanceladas.length > 0 && (
@@ -204,7 +243,7 @@ export default function OrdenesPage() {
           <Seccion id="por-pagar" titulo="Por pagar" cuantas={miasPorPagar.length} total={suma(miasPorPagar)} moneda={moneda} vacio="Nada tuyo por pagar.">
             <FilasMias filas={miasPorPagar} />
           </Seccion>
-          <Seccion id="pagadas" titulo="Pagadas" cuantas={miasPagadas.length} total={suma(miasPagadas)} moneda={moneda} vacio="Todavía no te han pagado ninguna.">
+          <Seccion id="pagadas" titulo="Pagadas" cuantas={miasPagadas.length} total={suma(miasPagadas)} moneda={moneda} vacio="Todavía no te han pagado ninguna." plegada>
             <FilasMias filas={miasPagadas} />
           </Seccion>
           {miasRechazadas.length > 0 && (

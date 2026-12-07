@@ -439,6 +439,7 @@ test('pedir una compra desde el celular, pagarla, y que el que la pidió lo vea'
   assert.ok(!/116000/.test(dice), 'y en ningún lado se asoman los centavos crudos');
   assert.match(dice, /En el buzón/, 'cae directa al buzón, sin autorización previa');
   const folio = dice.match(/OC-\d+/)[0];
+  const idOrden = pag.url().split('?')[0].split('/').pop();
 
   // 0.67.0 · Mike, 5-oct: «ahí mismo en la orden aparezcan los datos
   // bancarios o de pago del proveedor». Éste se escribió a mano, así que no
@@ -462,12 +463,13 @@ test('pedir una compra desde el celular, pagarla, y que el que la pidió lo vea'
   assert.equal(suyos[0].tipo, 'egreso');
   assert.equal(suyos[0].monto, 116000, 'por 116 000 centavos, que son los $1,160.00');
 
-  // ── en Compras: por pagar arriba, pagadas abajo, y ahí está (Mike, 1-oct) ──
+  // ── en Compras: por pagar arriba, pagadas abajo y plegadas (Mike, 1-oct y 7-dic), y ahí está ──
   await pag.goto(`${URL}/ordenes`, { waitUntil: 'load' });
   const pagadas = pag.locator('[data-seccion="pagadas"]');
   await pagadas.waitFor({ timeout: 15000 });
-  await pag.waitForFunction((f) => document.querySelector('[data-seccion="pagadas"]')?.innerText.includes(f), folio, { timeout: 15000 });
-  assert.match(await pagadas.innerText(), /Pagada/, 'el historial la enseña como pagada');
+  assert.equal(await pagadas.evaluate((d) => d.open), false, 'las pagadas llegan plegadas');
+  await pagadas.locator('summary').click();
+  await pagadas.locator(`[data-orden="${idOrden}"]`).waitFor({ timeout: 15000 });
   const lista = await texto(pag);
   assert.ok(lista.indexOf('Por pagar') < lista.indexOf('Pagadas'), 'por pagar va arriba de pagadas');
   assert.ok(!/El buzón de lo que hay por pagar/.test(lista), 'y ya no hay que entrar a un buzón aparte');
@@ -581,11 +583,13 @@ test('pedir un reembolso, verlo en el inicio y en su pestaña del buzón, y paga
   await tarjeta.click();
   await pag.waitForURL((u) => u.pathname.endsWith('/ordenes/buzon'), { timeout: 20000 });
   await pag.locator('[data-pestana="reembolso"][aria-selected="true"]').waitFor({ timeout: 20000 });
-  await pag.getByText(folio).first().waitFor({ timeout: 20000 });
+  // El renglón ya no escribe el folio (7-dic: monto, ícono, a quién, proyecto, fecha): se busca por la orden.
+  await pag.locator(`[data-orden="${id}"]`).first().waitFor({ timeout: 20000 });
   const total = await pag.locator('[data-total="reembolso"]').innerText();
   assert.equal(enteros(total), String(resumen.reembolsos.total), 'la pestaña suma sus reembolsos (en pesos con centavos)');
   await pag.locator('[data-pestana="compra"]').click();
-  assert.ok(!(await texto(pag)).includes(folio), 'y en la de compras no está');
+  await pag.locator('[data-pestana="compra"][aria-selected="true"]').waitFor({ timeout: 20000 });
+  assert.equal(await pag.locator(`[data-orden="${id}"]`).count(), 0, 'y en la de compras no está');
 
   // ── el menú dice «Compras», el circulito cuenta y el buzón está en el inicio (30-sep-2026) ──
   await pag.goto(`${URL}/dashboard`, { waitUntil: 'load' });
@@ -610,7 +614,7 @@ test('pedir un reembolso, verlo en el inicio y en su pestaña del buzón, y paga
    * (0.63.0) y carga con las compras de la siembra y lo que otras corridas
    * dejan, así que el reembolso nuevo puede quedar en el «y N más». */
   const enInicio = await seccion.innerText();
-  assert.ok(enInicio.includes(folio) || /Y \d+ más en el buzón/.test(enInicio),
+  assert.ok(await seccion.locator(`[data-orden="${id}"]`).count() === 1 || /Y \d+ más en el buzón/.test(enInicio),
     'el buzón del inicio trae el reembolso por pagar, o dice que hay más en el buzón');
 
   // ── pagarlo, con los mismos botones ──
@@ -638,7 +642,7 @@ test('pedir un reembolso, verlo en el inicio y en su pestaña del buzón, y paga
   await pag.goto(`${URL}/dashboard`, { waitUntil: 'load' });
   await pag.locator('[data-tarjeta="reembolsos-pendientes"]').waitFor({ timeout: 20000 });
   const seccionDespues = pag.locator('[data-seccion="por-pagar"]');
-  if (await seccionDespues.count()) assert.ok(!(await seccionDespues.innerText()).includes(folio), 'pagada, ya no está en el buzón del inicio');
+  if (await seccionDespues.count()) assert.equal(await seccionDespues.locator(`[data-orden="${id}"]`).count(), 0, 'pagada, ya no está en el buzón del inicio');
   await pag.goto(`${URL}/movimientos`, { waitUntil: 'load' });
   const liga = pag.locator(`[data-orden-de="${suyos[0].id}"]`);
   await liga.waitFor({ timeout: 20000 });
@@ -861,11 +865,33 @@ test('21-nov: el proveedor como el proyecto: saldo por pagar en su tarjeta, sus 
     assert.match(await pag.locator('[data-saldo-por-pagar]').innerText(), /\$6,000/, 'el saldo por pagar baja con el pago');
     assert.match(await bloque.innerText(), new RegExp(`Anticipo ${sufijo}[\\s\\S]*\\$4,000`), 'el pago sale en la obra');
 
-    // En la lista, su tarjeta enseña el saldo por pagar en grande.
+    // 7-dic: su cuenta bancaria se agrega, se edita y se borra desde la ficha.
+    // La CLABE va con espacios y la API la guarda sin ellos.
+    const cuentas = pag.locator('[data-cuentas-bancarias]');
+    await cuentas.locator('[data-agregar-cuenta-bancaria]').click();
+    let fb = cuentas.locator('[data-forma-cuenta-bancaria]');
+    await fb.locator('[aria-label=Alias]').fill('Principal');
+    await fb.locator('[aria-label=CLABE]').fill('002 180 00000000001 2');
+    await fb.locator('[aria-label=Banco]').fill('Banamex');
+    await fb.getByRole('button', { name: 'Guardar cuenta' }).click();
+    const cb = cuentas.locator('[data-cuenta-bancaria]');
+    await cb.first().waitFor({ timeout: 15000 });
+    assert.match(await cb.first().innerText(), /Principal · Banamex[\s\S]*002 180 00000000001 2/, 'la cuenta sale con su CLABE legible');
+    await cb.first().getByTitle('Editar esta cuenta').click();
+    fb = cuentas.locator('[data-forma-cuenta-bancaria]');
+    await fb.locator('[aria-label=Alias]').fill('Pagos de obra');
+    await fb.getByRole('button', { name: 'Guardar cuenta' }).click();
+    await cuentas.locator('[data-cuenta-bancaria]', { hasText: 'Pagos de obra' }).waitFor({ timeout: 15000 });
+    await cb.first().getByTitle('Borrar esta cuenta').click();
+    await cb.first().locator('[data-confirmar-borrar-cuenta]').click();
+    await cb.first().waitFor({ state: 'detached', timeout: 15000 });
+    assert.match(await cuentas.innerText(), /Sin cuentas bancarias todavía/, 'y se borra');
+
+    // En la lista (renglones, 7-dic), su renglón enseña el saldo por pagar.
     await pag.goto(`${URL}/proveedores`, { waitUntil: 'load' });
     const saldo = pag.locator(`[data-saldo-proveedor="${prov.id}"]`);
     await saldo.waitFor({ timeout: 20000 });
-    assert.match(await saldo.innerText(), /Saldo por pagar[\s\S]*\$6,000/, 'la tarjeta trae el saldo por pagar');
+    assert.match(await saldo.innerText(), /\$6,000/, 'su renglón trae el saldo por pagar');
 
     // Quitar la cuenta: el primer clic pregunta, el segundo borra.
     await pag.goto(`${URL}/proveedores/${prov.id}`, { waitUntil: 'load' });
@@ -1997,7 +2023,19 @@ test('20-nov: en Compras cada orden dice de qué proyecto es, o que es gasto gen
     else { generales++; assert.equal(dice, 'Gasto general', `${o.folio} no es de un proyecto y lo dice`); }
     // El contrario: nunca las dos cosas, ni el nombre de otro proyecto.
     assert.equal(await fila.locator('[data-proyecto]').count(), 1, `${o.folio} lo dice una sola vez`);
+    // 7-dic: en un renglón, con el ícono de compra o reembolso.
+    assert.equal(await fila.locator(`[data-tipo="${o.tipo}"]`).count(), 1, `${o.folio} trae su ícono de ${o.tipo}`);
+    const { height } = await fila.boundingBox();
+    assert.ok(height < 60, `${o.folio} cabe en un renglón (${height}px)`);
   }
+  /* 7-dic: filtrar lo pendiente por proyecto deja sólo las de ese proyecto. */
+  const elegido = buzon[0].proyecto_nombre || 'Gasto general';
+  await pag.locator('[data-filtros-por-pagar] [aria-label=Proyecto]').selectOption(elegido);
+  const esperadas = buzon.filter((o) => (o.proyecto_nombre || 'Gasto general') === elegido).length;
+  const porPagar = pag.locator('[data-seccion="por-pagar"]');
+  await pag.waitForFunction((n) => document.querySelector('[data-seccion="por-pagar"]')?.getAttribute('data-cuantas') === String(n), esperadas, { timeout: 5000 });
+  assert.equal(await porPagar.locator('[data-orden]').count(), esperadas, `el filtro «${elegido}» deja ${esperadas}`);
+  for (const d of await porPagar.locator('[data-proyecto]').allInnerTexts()) assert.equal(d.trim(), elegido, 'y todas son de ese proyecto');
   /* El detalle lo dice también, con liga al proyecto cuando lo tiene. */
   const una = buzon.find((o) => o.proyecto_nombre) ?? buzon[0];
   await pag.goto(`${URL}/ordenes/${una.id}`, { waitUntil: 'load' });

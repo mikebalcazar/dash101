@@ -7,6 +7,7 @@ import { getProveedor, updateProveedor, deleteProveedor } from "@/lib/proveedore
 import type { Proveedor, TipoProveedor } from "@/types/schema";
 import { IconArrowLeft, IconTrash, IconPencil } from "@tabler/icons-react";
 import { EstadoDelProveedor } from "@/components/proveedor-estado";
+import { CuentasDelProveedor } from "@/components/proveedor-cuentas";
 
 export default function ProveedorDetallePage() {
   const router = useRouter();
@@ -129,6 +130,7 @@ export default function ProveedorDetallePage() {
         </button>
       </div>
 
+      <CuentasDelProveedor proveedorId={id} />
       <EstadoDelProveedor proveedorId={id} proveedorNombre={proveedor?.nombre ?? nombre} />
 
       {editar && (
