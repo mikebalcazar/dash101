@@ -2036,6 +2036,9 @@ test('20-nov: en Compras cada orden dice de qué proyecto es, o que es gasto gen
     assert.equal(await fila.locator('[data-proyecto]').count(), 1, `${o.folio} lo dice una sola vez`);
     // 7-dic: en un renglón, con el ícono de compra o reembolso.
     assert.equal(await fila.locator(`[data-tipo="${o.tipo}"]`).count(), 1, `${o.folio} trae su ícono de ${o.tipo}`);
+    // 8-dic: y sus columnas de # de orden y concepto.
+    assert.equal((await fila.locator('[data-folio]').innerText()).trim(), o.folio, `${o.folio} dice su número de orden`);
+    assert.equal((await fila.locator('[data-concepto]').innerText()).trim(), o.concepto.trim(), `${o.folio} dice su concepto`);
     const { height } = await fila.boundingBox();
     assert.ok(height < 60, `${o.folio} cabe en un renglón (${height}px)`);
   }

@@ -104,16 +104,17 @@ const fechaDeLaOc = (iso: string) =>
 
 /** Los renglones del buzón, uno por orden y en una sola línea (Mike,
  *  7-dic-2026: «Sobre un renglón dame: Monto - ícono de rembolso o pago -
- *  proveedor - proyecto - fecha de la OC»). El concepto queda al pasar el
- *  cursor y completo en el detalle; la vencida se tiñe. Los pinta igual
+ *  proveedor - proyecto - fecha de la OC»; 8-dic: «Agrega una columna de
+ *  concepto y de # de orden»). El concepto largo se corta y sale completo al
+ *  pasar el cursor; la vencida se tiñe. Los pinta igual
  *  Compras, el buzón y el inicio. En el teléfono proveedor y proyecto van uno
  *  sobre otro en la misma celda. */
 export function FilasBuzon({ filas }: { filas: Orden[] }) {
-  const columnas = "grid grid-cols-[5.5rem_1rem_1fr_3.25rem] sm:grid-cols-[7.5rem_1rem_1fr_1fr_5rem] gap-2 sm:gap-3 items-center";
+  const columnas = "grid grid-cols-[5.5rem_1rem_1fr_3.25rem] sm:grid-cols-[6rem_1rem_5rem_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_4.5rem] gap-2 sm:gap-3 items-center";
   return (
     <div className="bg-white border border-black/5 rounded-2xl overflow-hidden">
-      <div className={`${columnas} hidden sm:grid px-4 py-2 text-[10px] uppercase tracking-wide text-ink-muted border-b border-black/5`}>
-        <span className="text-right">Monto</span><span /><span>Proveedor</span><span>Proyecto</span><span className="text-right">Fecha OC</span>
+      <div className={`${columnas} hidden sm:grid px-3 py-2 text-[10px] uppercase tracking-wide text-ink-muted border-b border-black/5`}>
+        <span className="text-right">Monto</span><span /><span># Orden</span><span>Proveedor</span><span>Concepto</span><span>Proyecto</span><span className="text-right">Fecha OC</span>
       </div>
       {filas.map((o) => (
         <Link
@@ -121,7 +122,7 @@ export function FilasBuzon({ filas }: { filas: Orden[] }) {
           href={`/ordenes/${o.id}`}
           data-orden={o.id}
           title={`${o.folio} · ${o.concepto}`}
-          className={`${columnas} px-3 sm:px-4 py-2.5 border-b border-black/5 last:border-b-0 hover:bg-cream/50 transition text-sm ${
+          className={`${columnas} px-3 py-2.5 border-b border-black/5 last:border-b-0 hover:bg-cream/50 transition text-sm ${
             vencida(o) ? "bg-mauve-50/40" : ""
           }`}
         >
@@ -129,8 +130,10 @@ export function FilasBuzon({ filas }: { filas: Orden[] }) {
           <span data-tipo={o.tipo} aria-label={TIPO_ORDEN[o.tipo]} className="text-ink-muted">
             {o.tipo === "reembolso" ? <IconReceiptRefund size={16} /> : <IconShoppingCart size={16} />}
           </span>
+          <span className="hidden sm:block text-xs text-ink-muted tabular-nums" data-folio>{o.folio}</span>
           <span className="min-w-0 sm:contents">
             <span className="block truncate text-ink-dim"><AQuien orden={o} /></span>
+            <span className="hidden sm:block truncate text-ink-dim" data-concepto>{o.concepto}</span>
             <span className="block truncate text-xs sm:text-sm text-ink-muted"><DeProyecto orden={o} /></span>
           </span>
           <span className="text-right text-[11px] sm:text-xs text-ink-muted tabular-nums">{fechaDeLaOc(o.creado_at)}</span>
