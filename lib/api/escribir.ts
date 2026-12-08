@@ -26,6 +26,7 @@
 import * as A from './adaptar';
 import { ErrorApi, listar, listarCompleto, obtener, pedir } from './cliente';
 import { org } from '../fuente';
+import { formatMontoExact } from '../format';
 import type { CuentaInput } from '../cuentas';
 import type { ClienteInput } from '../clientes';
 import type { ProveedorInput } from '../proveedores';
@@ -431,13 +432,15 @@ export async function createMovimiento(_uid: string, d: MovimientoInput): Promis
  *    siendo espejo; cambiarle el monto a uno solo deja las dos cuentas
  *    descuadradas y nadie se entera hasta el corte. Se borra —lo que se lleva
  *    las dos patas— y se vuelve a capturar.
- *  · El MONTO de un movimiento que ya tiene factura. El CFDI se capturó por
- *    un importe; moverlo por debajo deja la factura diciendo una cosa y el
- *    movimiento otra, y de ahí sale el IVA que se entera. Primero se quita la
- *    marca de facturado, se corrige, y se vuelve a capturar la factura.
+ *  · El MONTO de un movimiento con DOS o más facturas, o que pase del total
+ *    de la suya. Desde la API 0.117.0, con una factura el monto sí cambia y la
+ *    liga y el IVA se mueven con él (Mike, 8-dic-2026: «deben ser $34,800
+ *    como en la factura»); esa regla la cuida la API y aquí sólo se dice en
+ *    palabras lo que contesta.
  *
- *  Las dos se revisan también aquí y no nada más en la pantalla: una pantalla
- *  vieja en un teléfono que no se ha refrescado sigue mandando lo de antes. */
+ *  La transferencia se revisa también aquí y no nada más en la pantalla: una
+ *  pantalla vieja en un teléfono que no se ha refrescado sigue mandando lo de
+ *  antes. */
 export async function updateMovimiento(id: string, d: Partial<MovimientoInput>): Promise<void> {
   const actual = await obtener<A.FilaMovimiento>('movimientos', id);
   if (!actual) throw new Error('Ese movimiento ya no existe.');
@@ -447,27 +450,35 @@ export async function updateMovimiento(id: string, d: Partial<MovimientoInput>):
       'Bórrala —se van las dos patas— y vuélvela a capturar.',
     );
   }
-  if (actual.facturado && d.monto !== undefined && A.aCentavos(d.monto) !== actual.monto) {
-    throw new Error(
-      'Este movimiento ya tiene factura por ese importe. Quita la marca de facturado, ' +
-      'corrige el monto, y vuelve a capturar la factura.',
-    );
+  try {
+    await cambiar('movimientos', id, {
+      tipo: d.tipo,
+      monto: d.monto === undefined ? undefined : A.aCentavos(d.monto),
+      fecha: d.fecha === undefined ? undefined : A.aDia(d.fecha),
+      cuenta_id: d.cuenta_id,
+      proyecto_id: d.proyecto_id === undefined ? undefined : oNulo(d.proyecto_id),
+      item_id: d.producto_id === undefined ? undefined : oNulo(d.producto_id),
+      contraparte_tipo: d.contraparte_tipo,
+      contraparte_id: d.contraparte_id === undefined ? undefined : oNulo(d.contraparte_id),
+      contraparte_nombre: d.contraparte_nombre === undefined ? undefined : oNulo(d.contraparte_nombre),
+      descripcion: d.descripcion === undefined ? undefined : oNulo(d.descripcion),
+      categoria: d.categoria === undefined ? undefined : oNulo(d.categoria),
+      requiere_factura: d.requiere_factura,
+    });
+  } catch (e) {
+    if (e instanceof ErrorApi && e.error === 'monto_pasa_la_factura') {
+      const d2 = e.detalle as { maximo?: number; factura?: string } | undefined;
+      throw new Error(`Con su factura ${d2?.factura ?? ''} este pago llega a lo más a ${formatMontoExact(A.aPesos(d2?.maximo ?? 0))}.`);
+    }
+    if (e instanceof ErrorApi && e.error === 'monto_con_varias_facturas') {
+      const d2 = e.detalle as { facturas?: string[] } | undefined;
+      throw new Error(`Este pago está repartido en varias facturas (${(d2?.facturas ?? []).join(', ')}): quita la que sobre desde el estado de cuenta del proyecto y vuelve.`);
+    }
+    if (e instanceof ErrorApi && e.error === 'desglose_no_cuadra') {
+      throw new Error('Está marcado como facturado sin una factura ligada: el monto no se cambia aquí.');
+    }
+    throw e;
   }
-
-  await cambiar('movimientos', id, {
-    tipo: d.tipo,
-    monto: d.monto === undefined ? undefined : A.aCentavos(d.monto),
-    fecha: d.fecha === undefined ? undefined : A.aDia(d.fecha),
-    cuenta_id: d.cuenta_id,
-    proyecto_id: d.proyecto_id === undefined ? undefined : oNulo(d.proyecto_id),
-    item_id: d.producto_id === undefined ? undefined : oNulo(d.producto_id),
-    contraparte_tipo: d.contraparte_tipo,
-    contraparte_id: d.contraparte_id === undefined ? undefined : oNulo(d.contraparte_id),
-    contraparte_nombre: d.contraparte_nombre === undefined ? undefined : oNulo(d.contraparte_nombre),
-    descripcion: d.descripcion === undefined ? undefined : oNulo(d.descripcion),
-    categoria: d.categoria === undefined ? undefined : oNulo(d.categoria),
-    requiere_factura: d.requiere_factura,
-  });
 }
 
 /** Si es parte de una transferencia, se van los dos. */

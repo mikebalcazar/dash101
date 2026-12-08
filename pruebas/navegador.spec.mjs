@@ -1359,6 +1359,79 @@ test('el estado de cuenta del proyecto va sin IVA, y un pago se abre y se liga a
  *
  * NO se timbra, no se toca Facturama, la FIEL ni el SAT: de esas pantallas
  * sólo se mide que abren. */
+
+test('8-dic: un pago por el subtotal de su factura se pregunta antes de ligarlo, y «con IVA» corrige el monto', async () => {
+  /* Mike, 8-dic-2026: «uno era de 75k más IVA y lo tomó como 75k ya con IVA
+   * incluido». Un cobro capturado por $75,000 y su factura de $75,000 + IVA:
+   * al ligarlo desde el estado de cuenta sale la pregunta, y «Fue de
+   * $87,000.00 con IVA» deja el cobro en $87,000 con $12,000 de IVA. */
+  const { ctx, pag, errores } = await pestana({ width: 1280, height: 900 }, true);
+  await pag.goto(`${URL}/dashboard`, { waitUntil: 'load' });
+  let cliente = filas(await api(pag, `/orgs/${ORG}/clientes`)).find((c) => c.nombre === CLIENTE_PRUEBAS);
+  if (!cliente) cliente = await api(pag, `/orgs/${ORG}/clientes`, { method: 'POST', body: { nombre: CLIENTE_PRUEBAS } });
+  const sello = Date.now().toString(36).slice(-5);
+  const proyecto = await api(pag, `/orgs/${ORG}/proyectos`, { method: 'POST', body: { nombre: `Subtotal ${sello}`, cliente_id: cliente.id, estado: 'activo' } });
+  const { cuenta } = await cuentaDePruebas(pag);
+  const pago = await api(pag, `/orgs/${ORG}/movimientos`, { method: 'POST', body: { tipo: 'ingreso', monto: 75_000_00, fecha: '2026-12-07', cuenta_id: cuenta.id, proyecto_id: proyecto.id, contraparte_tipo: 'cliente', contraparte_id: cliente.id, descripcion: `Cobro ${sello}` } });
+  const factura = await api(pag, `/orgs/${ORG}/fiscal/cfdi`, { method: 'POST', body: { uuid: `SUBTOTAL-${sello.toUpperCase()}-${Date.now()}`, tipo: 'ingreso', razon_social: CLIENTE_PRUEBAS, subtotal: 75_000_00, iva: 12_000_00, total: 87_000_00, fecha: '2026-11-27' } });
+  try {
+    await pag.goto(`${URL}/proyectos/${proyecto.id}/estado-de-cuenta`, { waitUntil: 'load' });
+    await pag.locator(`[data-pago="${pago.id}"]`).click();
+    const panel = pag.locator(`[data-panel-pago="${pago.id}"]`);
+    await panel.locator(`[data-ligar-factura="${factura.id}"]`).click();
+    const pregunta = pag.locator('[data-pregunta-subtotal]');
+    await pregunta.waitFor({ timeout: 15000 });
+    assert.match(await pregunta.innerText(), /\$75,000\.00[\s\S]*\$75,000\.00 \+ IVA \$12,000\.00 = \$87,000\.00/, 'dice el pago y la factura, con IVA');
+    assert.equal((await api(pag, `/orgs/${ORG}/movimientos/${pago.id}`)).facturado, false, 'mientras pregunta, no se ligó nada');
+    await pregunta.locator('[data-subtotal-con-iva]').click();
+    await panel.locator(`[data-factura-ligada="${factura.id}"]`).waitFor({ timeout: 15000 });
+    const m = await api(pag, `/orgs/${ORG}/movimientos/${pago.id}`);
+    assert.equal(m.monto, 87_000_00, 'el cobro quedó en $87,000');
+    assert.equal(m.iva, 12_000_00, 'con los $12,000 de IVA de su factura');
+    assert.equal(await panel.locator('[data-pago-cifra="iva"]').innerText(), pesos2(12_000_00), 'y el panel lo dice');
+    console.log(`    $75,000 contra $75,000 + IVA: pregunta, y «con IVA» lo deja en ${pesos2(m.monto)} con ${pesos2(m.iva)} de IVA`);
+  } finally {
+    try { await api(pag, `/orgs/${ORG}/fiscal/cfdi/${factura.id}/desligar`, { method: 'POST', body: { movimiento_id: pago.id } }); } catch { /* se queda en la demo */ }
+    try { await api(pag, `/orgs/${ORG}/movimientos/${pago.id}`, { method: 'DELETE' }); } catch { /* se queda en la demo */ }
+    try { await api(pag, `/orgs/${ORG}/proyectos/${proyecto.id}/borrar`, { method: 'POST', body: { modo: 'borrar' } }); } catch { /* se queda en la demo */ }
+  }
+  assert.deepEqual(errores, [], 'cero errores de JavaScript');
+  await ctx.close();
+});
+
+test('8-dic: el monto de un pago con una factura se corrige desde el formulario, hasta el total de la factura', async () => {
+  /* Mike, 8-dic-2026: «No me deja editar este movimiento. Hoy está como
+   * 30,000 y en realidad deben ser $34,800 como en la factura (…) Me pide que
+   * lo desligue, pero no aparece ligado a ninguna factura». */
+  const { ctx, pag, errores } = await pestana({ width: 1280, height: 900 }, true);
+  await pag.goto(`${URL}/dashboard`, { waitUntil: 'load' });
+  const sello = Date.now().toString(36).slice(-5);
+  const { cuenta } = await cuentaDePruebas(pag);
+  let cliente = filas(await api(pag, `/orgs/${ORG}/clientes`)).find((c) => c.nombre === CLIENTE_PRUEBAS);
+  if (!cliente) cliente = await api(pag, `/orgs/${ORG}/clientes`, { method: 'POST', body: { nombre: CLIENTE_PRUEBAS } });
+  const pago = await api(pag, `/orgs/${ORG}/movimientos`, { method: 'POST', body: { tipo: 'ingreso', monto: 30_000_00, fecha: '2026-11-28', cuenta_id: cuenta.id, contraparte_tipo: 'cliente', contraparte_id: cliente.id, descripcion: `HOLCIM ${sello}` } });
+  const factura = await api(pag, `/orgs/${ORG}/fiscal/cfdi`, { method: 'POST', body: { uuid: `HOLCIM-${sello.toUpperCase()}-${Date.now()}`, tipo: 'ingreso', razon_social: CLIENTE_PRUEBAS, subtotal: 30_000_00, iva: 4_800_00, total: 34_800_00, fecha: '2026-11-27' } });
+  await api(pag, `/orgs/${ORG}/fiscal/cfdi/${factura.id}/ligar`, { method: 'POST', body: { movimiento_id: pago.id, si_es_el_subtotal: 'abono' } });
+  try {
+    await pag.goto(`${URL}/movimientos/${pago.id}/editar`, { waitUntil: 'load' });
+    await pag.locator('[data-factura-del-pago]').waitFor({ timeout: 25000 });
+    assert.match(await pag.locator('[data-factura-del-pago]').innerText(), /\$34,800/, 'dice a qué factura está ligado y de cuánto es');
+    assert.equal(await pag.locator('[data-monto-fijo]').count(), 0, 'y ya no pide desligar algo que no se ve');
+    await pag.locator('input[type="number"]').first().fill('34800');
+    await pag.getByRole('button', { name: /^Guardar cambios$/ }).click();
+    await pag.waitForURL(/\/movimientos(\?|$)/, { timeout: 30000 });
+    const m = await api(pag, `/orgs/${ORG}/movimientos/${pago.id}`);
+    assert.equal(m.monto, 34_800_00, 'quedó en $34,800');
+    assert.equal(m.iva, 4_800_00, 'con el IVA completo de su factura');
+    assert.equal(m.subtotal, 30_000_00, 'y $30,000 sin IVA');
+    console.log(`    HOLCIM: $30,000 → ${pesos2(m.monto)} desde el formulario, IVA ${pesos2(m.iva)}`);
+  } finally {
+    try { await api(pag, `/orgs/${ORG}/fiscal/cfdi/${factura.id}/desligar`, { method: 'POST', body: { movimiento_id: pago.id } }); } catch { /* se queda en la demo */ }
+    try { await api(pag, `/orgs/${ORG}/movimientos/${pago.id}`, { method: 'DELETE' }); } catch { /* se queda en la demo */ }
+  }
+  assert.deepEqual(errores, [], 'cero errores de JavaScript');
+  await ctx.close();
+});
 test('19-nov: bill101 vive en «Fiscal»: sus secciones abren, una factura se ve y se marca cancelada, y la nueva encuentra la clave del SAT', async () => {
   const { ctx, pag, errores } = await pestana(undefined, true);
   pag.on('dialog', (d) => d.accept());

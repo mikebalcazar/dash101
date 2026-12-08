@@ -183,9 +183,10 @@ export async function crearCfdi(d: CfdiInput): Promise<Cfdi> {
 /** Colgarle a la factura un pago que ya existía, que es el caso normal: la
  *  factura casi siempre llega DESPUÉS del pago. Sin `monto_aplicado`, la API
  *  aplica lo que quepa. */
-export async function ligarCfdi(cfdi_id: string, movimiento_id: string, montoPesos?: number | string) {
+export async function ligarCfdi(cfdi_id: string, movimiento_id: string, montoPesos?: number | string, siEsElSubtotal?: 'con_iva' | 'abono') {
   const cuerpo: Record<string, unknown> = { movimiento_id };
   if (montoPesos !== undefined && montoPesos !== '') cuerpo.monto_aplicado = aCentavos(montoPesos);
+  if (siEsElSubtotal) cuerpo.si_es_el_subtotal = siEsElSubtotal;
   const r = await pedir<{ ok: true; cfdi: FilaCfdi; movimiento: { id: string; facturado: boolean }; aplicado_total: number }>(
     `${base()}/cfdi/${cfdi_id}/ligar`, { method: 'POST', body: cuerpo },
   );

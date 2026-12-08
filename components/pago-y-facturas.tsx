@@ -17,7 +17,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { IconExternalLink, IconFileDownload, IconLink, IconUnlink, IconX } from "@tabler/icons-react";
-import { desligarCfdi, facturasDelPago, ligaDelXml, ligarCfdi, type FacturaDeUnPago, type FacturaPosible, type FacturasDelPago } from "@/lib/fiscal";
+import { useLigarFactura } from "@/components/ligar-factura";
+import { desligarCfdi, facturasDelPago, ligaDelXml, type FacturaDeUnPago, type FacturaPosible, type FacturasDelPago } from "@/lib/fiscal";
 import { nombreDeFactura, type PagoDelEstado } from "@/lib/estado-proyecto";
 import { formatMontoExact } from "@/lib/format";
 
@@ -44,6 +45,7 @@ export function PagoYFacturas({ pago, alCambiar, alCerrar }: { pago: PagoDelEsta
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [quitar, setQuitar] = useState<string | null>(null);
+  const { ligar: ligarFactura, pregunta } = useLigarFactura();
 
   const cargar = useCallback(async () => {
     try { setD(await facturasDelPago(pago.id)); setError(""); }
@@ -60,7 +62,7 @@ export function PagoYFacturas({ pago, alCambiar, alCerrar }: { pago: PagoDelEsta
 
   const ligar = async (f: FacturaPosible) => {
     setOcupado(f.id); setError("");
-    try { await ligarCfdi(f.id, pago.id, f.aplica); await cargar(); alCambiar(); }
+    try { if (await ligarFactura(f.id, pago.id, f.aplica)) { await cargar(); alCambiar(); } }
     catch (e) { setError(e instanceof Error ? e.message : "No se pudo ligar."); }
     finally { setOcupado(null); }
   };
@@ -76,6 +78,7 @@ export function PagoYFacturas({ pago, alCambiar, alCerrar }: { pago: PagoDelEsta
 
   return (
     <div className="fixed inset-0 z-40 print:hidden" role="dialog" aria-modal="true" aria-label="El pago y sus facturas">
+      {pregunta}
       <button type="button" aria-label="Cerrar" className="absolute inset-0 bg-black/30" onClick={alCerrar} />
       <aside data-panel-pago={pago.id}
         className="absolute right-0 top-0 h-full w-full max-w-md bg-white overflow-y-auto shadow-xl p-5 flex flex-col gap-4">

@@ -94,21 +94,27 @@ describe("corregir un movimiento", () => {
     await expect(updateMovimiento(pata!.id, { monto: 1 })).rejects.toThrow(/transferencia/i);
   });
 
-  it("el monto de un movimiento YA facturado no se mueve, pero lo demás sí", async () => {
-    const id = await cobrar(116_000);
+  /* API 0.117.0 · Mike, 8-dic-2026: «No me deja editar este movimiento.
+   * Hoy está como 30,000 y en realidad deben ser $34,800 como en la
+   * factura». Con UNA factura el monto se corrige y la liga y el IVA se
+   * mueven con él; lo que no se puede es pasar del total de la factura. */
+  it("el monto de un movimiento con una factura se corrige hasta su total, y lo demás también", async () => {
+    const id = await cobrar(100_000);
     const c = await crearCfdi({
       uuid: `${Date.now()}-1111-2222-3333-444444444444`.slice(0, 36),
       tipo: "ingreso", rfc: "XAXX010101000",
       subtotal: 100_000, iva: 16_000, retenciones: 0, total: 116_000, fecha: "2026-03-18",
     });
-    await ligarCfdi(c.id, id);
+    await ligarCfdi(c.id, id, undefined, "abono");
 
-    await expect(updateMovimiento(id, { monto: 50_000 }), "el monto se rechaza").rejects.toThrow(/factura/i);
+    await expect(updateMovimiento(id, { monto: 120_000 }), "más que la factura se rechaza").rejects.toThrow(/a lo más a \$116,000/);
+    await updateMovimiento(id, { monto: 116_000 });
+    expect((await getMovimiento(id))!.monto, "hasta el total de su factura sí").toBe(116_000);
 
-    // Y lo demás sí se corrige: la cerradura es del monto, no del movimiento.
+    // Y lo demás se corrige como siempre.
     await updateMovimiento(id, { descripcion: "Nota corregida con factura puesta" });
     const d = (await getMovimiento(id))!;
-    expect(d.monto, "el importe siguió intacto").toBe(116_000);
+    expect(d.monto).toBe(116_000);
     expect(d.descripcion).toBe("Nota corregida con factura puesta");
   });
 
