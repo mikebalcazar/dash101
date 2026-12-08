@@ -973,7 +973,8 @@ test('19-nov: el estado de cuenta para mandar (cliente y proyecto) y las obras c
 
     // El del cliente: portada con su obra abierta y una hoja por proyecto; la pagada, sólo si se pide.
     await pag.goto(`${URL}/imprimir/cliente/${cliente.id}`, { waitUntil: 'load' });
-    await pag.locator('[data-doc-portada]').waitFor({ timeout: 30000 });
+    await pag.locator('[data-doc-portada]').waitFor({ timeout: 30000 })
+      .catch(async () => assert.fail(`la portada del cliente no salió; la pantalla dice: ${(await texto(pag)).replace(/\s+/g, ' ').slice(0, 300)}`));
     await pag.locator('[data-doc-proyecto]').first().waitFor({ timeout: 30000 });
     assert.equal(await pag.locator('[data-doc-proyecto]').count(), 1, 'sólo la obra abierta');
     assert.equal(await pag.locator(`[data-doc-renglon="${abierta.nombre}"]`).count(), 1, 'la portada trae su saldo');
@@ -1975,7 +1976,8 @@ test('1-oct: el líquido es el saldo que suma la API; la cuenta abre con su hist
     .catch(async () => assert.fail(`el líquido debía ser ${pesos0(liquido)} y la pantalla dice: ${(await hero.innerText()).replace(/\s+/g, ' ').slice(0, 200)}`));
 
   // ── 20-nov-2026 · el número grande es el saldo por cobrar de los proyectos abiertos, sin IVA ──
-  const proys = filas(await api(pag, `/orgs/${ORG}/proyectos`));
+  // Todos: la demo de staging pasó de 500 proyectos y la pantalla ya los lee completos (8-dic-2026).
+  const proys = filas(await api(pag, `/orgs/${ORG}/proyectos?limite=5000`));
   const saldoGeneral = proys
     .filter((p) => p.estado !== 'cerrado' && p.estado !== 'planeando' && !(p.n_conceptos !== undefined && Number(p.n_conceptos) === 0))
     .reduce((t, p) => t + Math.max(0, (p.precio_venta ?? 0) - (p.cobrado_sin_iva ?? p.cobrado ?? 0)), 0);
