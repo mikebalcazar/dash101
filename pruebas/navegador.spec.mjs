@@ -628,6 +628,17 @@ test('pedir un reembolso, verlo en el inicio y en su pestaña del buzón, y paga
   assert.equal(await pag.locator('[data-para-pagarle]').count(), 0, 'y sin la ficha de un proveedor');
   await pag.getByRole('button', { name: 'Pagar', exact: true }).click();
   await pag.getByLabel('De qué cuenta sale').selectOption(cuenta.id);
+  /* 8-dic: Mike pega la captura de la transferencia con Ctrl+V sin picarle a
+   * nada («no me deja pegar la imagen nada más y que se adjunte»). Se pega
+   * sobre la página, no sobre el área del comprobante. */
+  await pag.evaluate(() => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const dt = new DataTransfer();
+    dt.items.add(new File([png], 'transferencia.png', { type: 'image/png' }));
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await pag.getByText(/transferencia\.png · \d+ B/).waitFor({ timeout: 5000 });
+  assert.equal(await pag.locator('img[alt="Vista previa de transferencia.png"]').count(), 1, 'pegada en la página, queda de comprobante y se ve');
   await pag.getByRole('button', { name: 'Registrar el pago' }).click();
   await pag.getByText(/Pagada\./).waitFor({ timeout: 30000 });
 

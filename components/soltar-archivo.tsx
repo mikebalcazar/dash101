@@ -108,6 +108,26 @@ export function SoltarArchivo({
     alEscoger(f);
   };
 
+  /* PEGAR en cualquier lado de la pantalla, no sólo con el área enfocada
+   * (Mike, 8-dic-2026, pagando un reembolso: «no me deja pegar la imagen nada
+   * más y que se adjunte. Antes sí podía»). Picarle al área abre el selector,
+   * así que con el ratón nunca quedaba enfocada y Ctrl+V no llegaba. Se
+   * escucha en el documento y sólo se toma un ARCHIVO del portapapeles: el
+   * texto sigue yendo al campo donde se pega. Hay un solo SoltarArchivo por
+   * pantalla, así que no hay a cuál de dos mandarlo. */
+  const tomarAhora = useRef(tomar);
+  tomarAhora.current = tomar;
+  useEffect(() => {
+    const alPegar = (e: ClipboardEvent) => {
+      const f = Array.from(e.clipboardData?.files ?? [])[0];
+      if (!f || e.defaultPrevented) return;
+      e.preventDefault();
+      tomarAhora.current(f);
+    };
+    document.addEventListener("paste", alPegar);
+    return () => document.removeEventListener("paste", alPegar);
+  }, []);
+
   const esImagen = Boolean(archivo && /^image\//.test(archivo.type));
   const esPdf = Boolean(archivo && (/\.pdf$/i.test(archivo.name) || archivo.type === "application/pdf"));
 
@@ -122,10 +142,6 @@ export function SoltarArchivo({
         onDragOver={(e) => { e.preventDefault(); setEncima(true); }}
         onDragLeave={() => setEncima(false)}
         onDrop={(e) => { e.preventDefault(); setEncima(false); tomar(e.dataTransfer.files?.[0]); }}
-        onPaste={(e) => {
-          const f = Array.from(e.clipboardData?.files ?? [])[0];
-          if (f) { e.preventDefault(); tomar(f); }
-        }}
         tabIndex={0}
         className={`flex items-center gap-2 border border-dashed rounded-xl px-3 py-3 text-sm cursor-pointer transition ${
           encima ? "border-ink bg-cream/60 text-ink-dim" : "border-black/15 text-ink-muted hover:bg-cream/30"
@@ -133,7 +149,7 @@ export function SoltarArchivo({
       >
         <IconUpload size={18} />
         <span className="flex-1 min-w-0 truncate">
-          {archivo ? `${archivo.name} · ${pesa(archivo.size)}` : "Arrástralo aquí, pégalo, o pícale para escogerlo"}
+          {archivo ? `${archivo.name} · ${pesa(archivo.size)}` : "Arrástralo aquí, pégalo (Ctrl+V) o pícale para escogerlo"}
         </span>
         {archivo && (
           <button
