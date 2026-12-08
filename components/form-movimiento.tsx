@@ -19,7 +19,8 @@ import type {
   TipoMovimiento,
 } from "@/types/schema";
 import { formatMonto } from "@/lib/format";
-import { crearCfdi, facturasSugeridas, ligarCfdi, type FacturaSugerida } from "@/lib/fiscal";
+import { crearCfdi, facturasDelPago, facturasSugeridas, ligarCfdi, type FacturaDeUnPago, type FacturaSugerida } from "@/lib/fiscal";
+import { useLigarFactura } from "@/components/ligar-factura";
 import { archivosDe, subirArchivo, urlArchivo, type ArchivoOrden } from "@/lib/ordenes";
 import { aDia, delDia } from "@/lib/api/adaptar";
 import { ACEPTA_COMPROBANTE, SoltarArchivo } from "@/components/soltar-archivo";
@@ -57,7 +58,19 @@ function aDiaLocal(f: unknown): string {
  *
  *  Con `movimientoId` entra en modo corrección: carga lo que hay, lo
  *  prellena y guarda con `updateMovimiento`. */
+const folioDe = (f: FacturaDeUnPago) => [f.serie, f.folio].filter(Boolean).join("-") || f.uuid.slice(0, 8);
+/** Por qué el monto de un pago facturado no se cambia aquí. */
+function avisoMontoFijo(ligadas: FacturaDeUnPago[] | null): string {
+  if (ligadas === null) return "Leyendo la factura de este pago…";
+  if (ligadas.length > 1) {
+    return `Este pago está repartido en ${ligadas.length} facturas (${ligadas.map(folioDe).join(", ")}): el monto no se cambia aquí. ` +
+      "Quita la liga que sobre desde el estado de cuenta del proyecto (pícale al pago) y vuelve.";
+  }
+  return "Está marcado como facturado sin una factura ligada: el monto no se cambia aquí. Lo demás sí.";
+}
+
 export function FormMovimiento({ movimientoId }: { movimientoId?: string }) {
+  const { ligar: ligarFactura, pregunta: preguntaFactura } = useLigarFactura();
   const editando = Boolean(movimientoId);
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -145,6 +158,12 @@ export function FormMovimiento({ movimientoId }: { movimientoId?: string }) {
    * movimiento sí. Por eso se guarda el importe original: lo que se prohíbe
    * es CAMBIARLO, no corregirle la nota o el proyecto. */
   const [montoFijo, setMontoFijo] = useState(false);
+  /* 0.117.0 · Con UNA factura ligada el monto sí se cambia (hasta el total de
+   * la factura) y la API mueve la liga y el IVA con él (Mike, 8-dic-2026: «No
+   * me deja editar este movimiento (…) deben ser $34,800 como en la
+   * factura»). Con varias, o marcado a mano sin factura, sigue fijo y se dice
+   * por qué. `null` mientras se leen. */
+  const [ligadas, setLigadas] = useState<FacturaDeUnPago[] | null>(null);
   const [montoOriginal, setMontoOriginal] = useState("");
   /* Hay movimientos que legítimamente NO tienen contraparte: un ajuste, un
    * gasto fijo, la caseta de la carretera, algo importado de antes. El
@@ -183,6 +202,13 @@ export function FormMovimiento({ movimientoId }: { movimientoId?: string }) {
         proyectoDeLaCarga.current = m.proyecto_id ?? "";
 
         setMontoFijo(Boolean(m.facturado));
+        if (m.facturado) {
+          facturasDelPago(movimientoId).then((d) => {
+            if (!vivo) return;
+            setLigadas(d.ligadas);
+            if (d.ligadas.length === 1) setMontoFijo(false);
+          }).catch(() => { /* sin la lista, el monto se queda fijo */ });
+        }
         setTipo(m.tipo);
         setMonto(String(m.monto));
         setMontoOriginal(String(m.monto));
@@ -376,10 +402,7 @@ export function FormMovimiento({ movimientoId }: { movimientoId?: string }) {
       return;
     }
     if (montoFijo && montoNum !== parseFloat(montoOriginal)) {
-      setError(
-        "Este movimiento ya tiene factura por ese importe. Quita la marca de facturado, " +
-        "corrige el monto, y vuelve a capturar la factura. Lo demás sí lo puedes corregir aquí.",
-      );
+      setError(avisoMontoFijo(ligadas));
       return;
     }
     if (repartir && repartido > montoNum + 0.005) {
@@ -458,7 +481,7 @@ export function FormMovimiento({ movimientoId }: { movimientoId?: string }) {
       if (factura === "ya" && facturaElegida && facturaElegida.uuid === uuid.trim()) {
         /* Una factura que ya está: se liga por lo que quepa y la API le
          * reparte al pago su parte del IVA. */
-        await ligarCfdi(facturaElegida.id, id);
+        await ligarFactura(facturaElegida.id, id);
       } else if (factura === "ya" && uuid.trim()) {
         const ivaNum = Number(ivaFactura) || 0;
         const c = await crearCfdi({
@@ -511,6 +534,7 @@ export function FormMovimiento({ movimientoId }: { movimientoId?: string }) {
         Volver
       </Link>
 
+      {preguntaFactura}
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Hero: monto + tipo */}
         <div className={`${accentBg} rounded-3xl p-6`}>
@@ -531,10 +555,11 @@ export function FormMovimiento({ movimientoId }: { movimientoId?: string }) {
               autoFocus
             />
           </div>
-          {montoFijo && (
-            <p className="text-[11px] text-ink-muted mt-1">
-              Este movimiento ya tiene factura por ese importe: el monto no se cambia aquí.
-              Quita la marca de facturado, corrígelo, y vuelve a capturar la factura. Lo demás sí.
+          {montoFijo && <p className="text-[11px] text-ink-muted mt-1" data-monto-fijo>{avisoMontoFijo(ligadas)}</p>}
+          {!montoFijo && ligadas?.length === 1 && (
+            <p className="text-[11px] text-ink-muted mt-1" data-factura-del-pago>
+              Ligado a la factura {folioDe(ligadas[0])} de {formatMonto(ligadas[0].total)}. Si cambias el monto, la liga y el IVA
+              se mueven con él, hasta el total de la factura.
             </p>
           )}
 

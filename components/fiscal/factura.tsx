@@ -8,8 +8,9 @@
  * y alguien confirma. Por eso aquí ningún botón liga solo: «Es éste» es una
  * persona diciendo que sí. */
 
-import { TIPO, TRATO, dia, estaCubierta, fis, folio, pesos, signo, type Fila } from "@/lib/bill";
+import { TIPO, TRATO, dia, estaCubierta, folio, pesos, signo, type Fila } from "@/lib/bill";
 import { B_PRI, CHICO, Et, Lista, Ren, RenMonto, RenSub, RenTitulo, Vacio, useAvisa, useHacer } from "./ui";
+import { useLigarFactura } from "@/components/ligar-factura";
 
 const tc = (f: Fila) => f.tipo_comprobante || "I";
 
@@ -43,10 +44,12 @@ export function RenglonDeFactura({ f }: { f: Fila }) {
 export function Candidatos({ s, alLigar }: { s: Fila | null; alLigar: () => void }) {
   const avisa = useAvisa();
   const { hacer, ocupado } = useHacer();
+  const { ligar, pregunta } = useLigarFactura();
   if (!s || !s.candidatos?.length) {
     return <Vacio>Ningún movimiento se le parece todavía (mismo monto y fecha cercana). Cuando se capture el pago en Movimientos, aparecerá aquí.</Vacio>;
   }
   return (
+    <>{pregunta}
     <Lista>
       {s.candidatos.map((k: Fila) => {
         const m = k.movimiento;
@@ -63,11 +66,11 @@ export function Candidatos({ s, alLigar }: { s: Fila | null; alLigar: () => void
             m={<RenMonto>{pesos(m.monto)}</RenMonto>}
             acc={<button type="button" className={`${B_PRI} ${CHICO}`} data-ligar={m.id} disabled={ocupado === m.id}
               onClick={async () => {
-                const r = await hacer(m.id, () => fis(`/cfdi/${encodeURIComponent(s.cfdi.id)}/ligar`, { body: { movimiento_id: m.id } }));
+                const r = await hacer(m.id, () => ligar(s.cfdi.id, m.id));
                 if (r) { avisa("Ligada: ese movimiento ya cuenta como facturado."); alLigar(); }
               }}>Es éste</button>} />
         );
       })}
-    </Lista>
+    </Lista></>
   );
 }
