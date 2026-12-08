@@ -36,7 +36,7 @@ export async function getCuenta(id: string): Promise<Cuenta | null> {
 /* ─────────────── clientes y proveedores ─────────────── */
 
 export async function listClientes(): Promise<Cliente[]> {
-  return (await listar<A.FilaCliente>('clientes')).map(A.cliente);
+  return (await listarCompleto<A.FilaCliente>('clientes')).map(A.cliente);
 }
 
 /** «¿No te refieres a…?» — la regla la contesta la API (contrato 0.23.0), no
@@ -108,7 +108,10 @@ async function partesDeProyectos() {
 }
 
 export async function listProyectos(): Promise<Proyecto[]> {
-  const [filas, partes] = await Promise.all([listar<A.FilaProyecto>('proyectos'), partesDeProyectos()]);
+  /* Completa, no la primera página: con más de 500 proyectos los nuevos se
+   * quedaban fuera de la lista (8-dic-2026, la demo de staging llegó a 506 y
+   * las pruebas ya no encontraban el proyecto que acababan de crear). */
+  const [filas, partes] = await Promise.all([listarCompleto<A.FilaProyecto>('proyectos'), partesDeProyectos()]);
   return filas.map((f) => A.proyecto(f, partes));
 }
 
@@ -198,9 +201,9 @@ export interface ItemFuera {
 async function nombresDe() {
   const [cuentas, proyectos, items, clientes] = await Promise.all([
     listar<A.FilaCuenta>('cuentas'),
-    listar<A.FilaProyecto>('proyectos'),
-    listar<A.FilaItem>('items'),
-    listar<A.FilaCliente>('clientes'),
+    listarCompleto<A.FilaProyecto>('proyectos'),
+    listarCompleto<A.FilaItem>('items'),
+    listarCompleto<A.FilaCliente>('clientes'),
   ]);
   return { cuentas: porId(cuentas), proyectos: porId(proyectos), items: porId(items), clientes: porId(clientes) };
 }
