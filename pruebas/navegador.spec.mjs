@@ -213,7 +213,8 @@ async function cuadrarLasDemas(pag) {
   const escapar = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   for (const c of filas(await api(pag, `/orgs/${ORG}/cuentas`))) {
     if (c.nombre === CUENTA_PRUEBAS) continue;
-    const fila = pag.getByRole('row', { name: new RegExp(escapar(c.nombre)) }).first();
+    // Desde el principio del renglón: «Caja chica» también dice «Caja / Efectivo» (su tipo).
+    const fila = pag.getByRole('row', { name: new RegExp(`^${escapar(c.nombre)}`) }).first();
     await fila.getByPlaceholder('cuánto hay').fill((Number(c.saldo ?? c.saldo_inicial) / 100).toFixed(2));
   }
 }
@@ -308,7 +309,7 @@ test('conciliar: la que cuadra no deja ajuste, la que no cuadra sí, y el saldo 
   const ajustesDe = async () =>
     filas(await movimientosDe(pag, `cuenta_id=${cuenta.id}`)).filter((m) => m.categoria === AJUSTE);
   const saldoActual = async () => saldoCentavos(cuenta, filas(await movimientosDe(pag, `cuenta_id=${cuenta.id}`)));
-  const filaDe = (nombre) => pag.getByRole('row', { name: new RegExp(nombre) });
+  const filaDe = (nombre) => pag.getByRole('row', { name: new RegExp(`^${nombre}`) });
   const esperarEnFila = (nombre, trozo) => pag.waitForFunction(([n, x]) => {
     const r = [...document.querySelectorAll('tr')].find((f) => f.innerText.includes(n));
     return !!r && r.innerText.includes(x);
@@ -362,6 +363,18 @@ test('a 390×844 no hay barrido horizontal ni errores de JavaScript', async () =
     const m = await pag.evaluate(() => ({ ancho: document.documentElement.scrollWidth, ventana: window.innerWidth }));
     assert.ok(m.ancho <= m.ventana + 1, `${ruta}: cero barrido horizontal (${m.ancho} vs ${m.ventana})`);
   }
+  /* 8-dic-2026, Mike: «En el teléfono no se despliega bien. No se ve el campo
+   * del número a conciliar y los montos abajo se salen de sus recuadros». El
+   * campo de lo real se ve completo dentro de la pantalla. */
+  await pag.goto(`${URL}/conciliacion`, { waitUntil: 'load' });
+  const real = pag.getByPlaceholder('cuánto hay').first();
+  await real.waitFor({ timeout: 20000 });
+  const caja = await real.boundingBox();
+  assert.ok(caja && caja.width >= 150 && caja.x + caja.width <= 390, `el campo de lo real cabe en la pantalla (${JSON.stringify(caja)})`);
+  for (const r of await pag.evaluate(() => [...document.querySelectorAll('p.tabular-nums')].map((e) => ({ t: e.textContent, sobra: e.scrollWidth - e.clientWidth })))) {
+    assert.ok(r.sobra <= 1, `«${r.t}» cabe en su recuadro`);
+  }
+
   /* El inicio en el teléfono (Mike, 30-sep-2026): el contenido ocupa la
    * pantalla y el balance por proyecto va en tarjetas apiladas, no en tabla. */
   await pag.goto(`${URL}/dashboard`, { waitUntil: 'load' });

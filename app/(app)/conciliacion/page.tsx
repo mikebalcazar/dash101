@@ -173,10 +173,15 @@ export default function ConciliacionPage() {
         </div>
       )}
 
-      {/* ── el corte ── */}
+      {/* ── el corte ──
+          En el teléfono cada cuenta es un bloque: nombre; lo registrado y la
+          diferencia en un renglón; el campo de lo real a todo lo ancho (Mike,
+          8-dic-2026: «En el teléfono no se despliega bien. No se ve el campo
+          del número a conciliar»). Los roles de tabla se dicen explícitos
+          porque al cambiar el `display` algunos navegadores los pierden. */}
       <div className="bg-white border border-black/5 rounded-2xl overflow-hidden mb-4">
-        <table className="w-full text-sm">
-          <thead className="bg-cream/50 text-xs text-ink-muted uppercase tracking-wide">
+        <table role="table" className="w-full text-sm block sm:table">
+          <thead className="hidden sm:table-header-group bg-cream/50 text-xs text-ink-muted uppercase tracking-wide">
             <tr>
               <th className="text-left px-4 py-2 font-medium">Cuenta</th>
               <th className="text-right px-4 py-2 font-medium">Registrado</th>
@@ -184,19 +189,20 @@ export default function ConciliacionPage() {
               <th className="text-right px-4 py-2 font-medium">Diferencia</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="block sm:table-row-group">
             {cuentas.map(({ cuenta, saldo_registrado }) => {
               const d = diferencia({ cuenta, saldo_registrado });
               return (
-                <tr key={cuenta.id} className="border-t border-black/5">
-                  <td className="px-4 py-2.5">
+                <tr key={cuenta.id} role="row" className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 px-4 py-3 sm:table-row sm:p-0 border-t border-black/5 first:border-t-0 sm:first:border-t">
+                  <td role="cell" className="col-span-2 sm:px-4 sm:py-2.5">
                     <p className="font-medium text-ink-dim">{cuenta.nombre}</p>
                     <p className="text-[11px] text-ink-muted">{TIPO_CUENTA_LABELS[cuenta.tipo]}</p>
                   </td>
-                  <td className="px-4 py-2.5 text-right tabular-nums text-ink-muted">
+                  <td role="cell" className="sm:px-4 sm:py-2.5 sm:text-right tabular-nums text-ink-muted">
+                    <span className="sm:hidden text-[11px] mr-1">Registrado</span>
                     {formatMontoExact(saldo_registrado, cuenta.moneda)}
                   </td>
-                  <td className="px-4 py-2.5">
+                  <td role="cell" className="order-last col-span-2 mt-1 sm:mt-0 sm:px-4 sm:py-2.5 sm:w-40">
                     <input
                       inputMode="decimal"
                       value={reales[cuenta.id!] ?? ""}
@@ -206,7 +212,8 @@ export default function ConciliacionPage() {
                     />
                   </td>
                   <td
-                    className={`px-4 py-2.5 text-right tabular-nums font-medium ${
+                    role="cell"
+                    className={`sm:px-4 sm:py-2.5 text-right tabular-nums font-medium ${
                       d === null ? "text-ink-muted" : d === 0 ? "text-mint-900" : "text-mauve-900"
                     }`}
                   >
@@ -253,13 +260,13 @@ export default function ConciliacionPage() {
       {/* ── lo que se ha escapado ── */}
       {stats && stats.acumulado.cortes > 0 && (
         <>
-          <div className="grid grid-cols-3 gap-3 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
             {[
               { que: "Se escapó en total", monto: stats.acumulado.diferencia_total, color: "text-mauve-900" },
               { que: "Salidas sin registrar", monto: stats.acumulado.faltante, color: "text-mauve-900" },
               { que: "Entradas que faltaban", monto: stats.acumulado.sobrante, color: "text-mint-900" },
             ].map((k) => (
-              <div key={k.que} className="bg-white border border-black/5 rounded-2xl p-4">
+              <div key={k.que} className="bg-white border border-black/5 rounded-2xl p-4 min-w-0 flex items-baseline justify-between gap-3 sm:block">
                 <p className="text-[10px] uppercase tracking-wide text-ink-muted font-medium">{k.que}</p>
                 <p className={`text-lg font-medium tabular-nums mt-1 ${k.color}`}>
                   {formatMontoExact(k.monto, empresa.moneda)}
