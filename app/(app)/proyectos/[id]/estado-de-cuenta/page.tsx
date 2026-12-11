@@ -30,6 +30,7 @@
  * la empresa y el que baja el cliente digan lo mismo.
  */
 
+import { EnviarConLiga } from "@/components/envios";
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -106,6 +107,8 @@ export default function EstadoDelProyectoPage() {
           >
             <IconTableExport size={15} /> Bajar Excel
           </a>
+          {/* 11-dic-2026 · La liga congelada, con seguimiento. */}
+          <EnviarConLiga tipo="proyecto" id={id} />
           {/* 19-nov-2026 · El documento formal, con la imagen de taller101. */}
           <Link
             href={`/imprimir/proyecto/${id}`} data-pdf-proyecto

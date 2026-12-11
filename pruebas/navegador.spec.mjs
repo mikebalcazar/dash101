@@ -1446,6 +1446,97 @@ test('8-dic: el monto de un pago con una factura se corrige desde el formulario,
   assert.deepEqual(errores, [], 'cero errores de JavaScript');
   await ctx.close();
 });
+
+test('11-dic: el estado de cuenta se manda con liga, la liga queda congelada, y abajo del proyecto está su bitácora', async () => {
+  /* Mike, 11-dic-2026: «quiero poder tener la opción de enviar estado de
+   * cuenta con link (…) de ese momento en esa fecha. Y que ese link tenga
+   * todos los rastreos posibles», y «en dash hay una lista de todos los links
+   * enviados de estado de cuenta abajo del proyecto y cuando doy click sobre
+   * uno (…) me abre la lista de log de ese link y ese pdf». */
+  const { ctx, pag, errores } = await pestana({ width: 1280, height: 900 }, true);
+  await pag.goto(`${URL}/dashboard`, { waitUntil: 'load' });
+  let cliente = filas(await api(pag, `/orgs/${ORG}/clientes`)).find((c) => c.nombre === CLIENTE_PRUEBAS);
+  if (!cliente) cliente = await api(pag, `/orgs/${ORG}/clientes`, { method: 'POST', body: { nombre: CLIENTE_PRUEBAS } });
+  const sello = Date.now().toString(36).slice(-5);
+  const obra = await api(pag, `/orgs/${ORG}/proyectos`, { method: 'POST', body: { nombre: `Liga ${sello}`, cliente_id: cliente.id, estado: 'activo' } });
+  await api(pag, `/orgs/${ORG}/conceptos`, { method: 'POST', body: { proyecto_id: obra.id, descripcion: 'Muro de la liga', cantidad: 1, precio_unitario: 300_000_00 } });
+  const { cuenta } = await cuentaDePruebas(pag);
+  const pago = await api(pag, `/orgs/${ORG}/movimientos`, { method: 'POST', body: { tipo: 'ingreso', monto: 100_000_00, fecha: '2026-12-10', cuenta_id: cuenta.id, proyecto_id: obra.id } });
+  let otroPago = null;
+  try {
+    // Desde el estado de cuenta: «Enviar con link», a quién, y la liga.
+    await pag.goto(`${URL}/proyectos/${obra.id}/estado-de-cuenta`, { waitUntil: 'load' });
+    await pag.locator('[data-enviar-con-liga]').first().click();
+    const dialogo = pag.locator('[data-dialogo-liga]');
+    await dialogo.getByLabel('A quién').fill(`Contador ${sello}`);
+    await dialogo.getByRole('button', { name: 'Crear la liga' }).click();
+    const liga = await dialogo.locator('[data-liga-creada]').inputValue();
+    assert.match(liga, /\/v\/[A-Za-z0-9]{22}$/, `una liga corta con su token: ${liga}`);
+    const ruta = new globalThis.URL(liga).pathname;
+
+    // La abre alguien SIN sesión: ve el papel con los números de hoy.
+    const ajeno = await nav.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+    const v = await ajeno.newPage();
+    await v.goto(`${URL}${ruta}`, { waitUntil: 'load' });
+    await v.locator('[data-liga-fecha]').waitFor({ timeout: 20000 });
+    const papel = await v.evaluate(() => document.body.innerText);
+    assert.ok(papel.includes(`Liga ${sello}`), 'el papel dice el proyecto');
+    assert.ok(papel.includes(pesos2(200_000_00)), 'y su saldo sin IVA: 300,000 − 100,000');
+    assert.match(papel, /Documento con seguimiento/, 'y avisa que tiene seguimiento');
+    await v.waitForTimeout(2600); // 2 s a la vista: cuenta como vista
+    await v.evaluate(() => window.dispatchEvent(new Event('beforeprint'))); // «Imprimir / Guardar PDF»
+    await v.waitForTimeout(500);
+
+    // Se mueve el proyecto: la liga sigue diciendo lo de ese día.
+    otroPago = await api(pag, `/orgs/${ORG}/movimientos`, { method: 'POST', body: { tipo: 'ingreso', monto: 50_000_00, fecha: '2026-12-11', cuenta_id: cuenta.id, proyecto_id: obra.id } });
+    await v.reload({ waitUntil: 'load' });
+    await v.locator('[data-liga-fecha]').waitFor({ timeout: 20000 });
+    assert.ok((await v.evaluate(() => document.body.innerText)).includes(pesos2(200_000_00)), 'congelada: sigue en $200,000 aunque ya entraron $50,000 más');
+    await v.waitForTimeout(2600);
+    await ajeno.close();
+
+    // Otro dispositivo: una computadora.
+    const otro = await nav.newContext({ viewport: { width: 1280, height: 900 } });
+    const w = await otro.newPage();
+    await w.goto(`${URL}${ruta}`, { waitUntil: 'load' });
+    await w.locator('[data-liga-fecha]').waitFor({ timeout: 20000 });
+    await w.waitForTimeout(2600);
+    await otro.close();
+
+    // Abajo del proyecto: la liga con su resumen, y al picarla su bitácora.
+    await pag.goto(`${URL}/proyectos/${obra.id}`, { waitUntil: 'load' });
+    const lista = pag.locator('[data-ligas-enviadas]');
+    const renglon = lista.locator('[data-liga-enviada]', { hasText: `Contador ${sello}` });
+    await renglon.waitFor({ timeout: 20000 });
+    const resumen = await renglon.locator('[data-resumen-liga]').innerText();
+    assert.match(resumen, /3 vistas · 2 dispositivos · 1 PDF/, `el resumen: ${resumen}`);
+    await renglon.locator('button').first().click();
+    const bitacora = renglon.locator('[data-bitacora]');
+    await bitacora.waitFor({ timeout: 15000 });
+    const log = await bitacora.innerText();
+    assert.match(log, /Abrió la liga/, 'la bitácora dice cuándo la abrieron');
+    assert.match(log, /Imprimió o guardó el PDF/, 'y cuándo imprimieron o guardaron el PDF');
+    assert.match(log, /iPhone/, 'desde qué dispositivo');
+    assert.match(log, /Dispositivo 2/, 'y distingue el segundo');
+
+    // Revocada: la liga ya no abre, y lo dice con palabras.
+    await renglon.getByRole('button', { name: 'Revocar' }).click();
+    await renglon.locator('[data-confirmar-revocar]').click();
+    await renglon.getByText('revocada').waitFor({ timeout: 15000 });
+    const tarde = await nav.newContext();
+    const t = await tarde.newPage();
+    await t.goto(`${URL}${ruta}`, { waitUntil: 'load' });
+    await t.locator('[data-liga-error]').waitFor({ timeout: 20000 });
+    assert.match(await t.locator('[data-liga-error]').innerText(), /ya no está disponible/);
+    await tarde.close();
+    console.log(`    liga ${ruta}: congelada en ${pesos2(200_000_00)}, 3 vistas desde 2 dispositivos, 1 PDF, revocada`);
+  } finally {
+    for (const m of [pago, otroPago]) if (m) { try { await api(pag, `/orgs/${ORG}/movimientos/${m.id}`, { method: 'DELETE' }); } catch { /* se queda en la demo */ } }
+    try { await api(pag, `/orgs/${ORG}/proyectos/${obra.id}/borrar`, { method: 'POST', body: { modo: 'borrar' } }); } catch { /* se queda en la demo */ }
+  }
+  assert.deepEqual(errores, [], 'cero errores de JavaScript');
+  await ctx.close();
+});
 test('19-nov: bill101 vive en «Fiscal»: sus secciones abren, una factura se ve y se marca cancelada, y la nueva encuentra la clave del SAT', async () => {
   const { ctx, pag, errores } = await pestana(undefined, true);
   pag.on('dialog', (d) => d.accept());

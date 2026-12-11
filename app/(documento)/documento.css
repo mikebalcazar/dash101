@@ -186,3 +186,14 @@
   .doc-tabla tr, .doc-resumen tr { break-inside: avoid; }
   .doc-tabla thead { display: table-header-group; }
 }
+
+/* 11-dic-2026 · La liga del estado de cuenta (/v/:token): el aviso de que el
+ * documento tiene seguimiento, y al pie del PDF guardado la liga para volver
+ * a la versión en línea (que también se rastrea). Ésa sólo sale en el papel. */
+.doc-aviso { max-width: 210mm; margin: -8px auto 16px; padding: 0 14px; font: 12px "Raleway", sans-serif; color: var(--gris); }
+.doc-aviso a { color: var(--tinta); }
+.doc-solo-papel { display: none; }
+@media print {
+  .doc-aviso { display: none !important; }
+  .doc-solo-papel { display: block; margin: 8mm 14mm 0; font: 9px "Raleway", sans-serif; color: #5b6b76; }
+}

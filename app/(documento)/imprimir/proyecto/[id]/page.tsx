@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { estadoDelProyecto, type EstadoDelProyecto } from "@/lib/estado-proyecto";
 import { HojaDeProyecto, Portada, renglonDe } from "@/components/documento/estado-editorial";
+import { EnviarConLiga } from "@/components/envios";
 
 export default function ImprimirProyecto() {
   const { id } = useParams<{ id: string }>();
@@ -20,7 +21,10 @@ export default function ImprimirProyecto() {
     <div className="doc doc-mesa">
       <div className="doc-mandos">
         <a href={`/proyectos/${id}/estado-de-cuenta`}>← Volver</a>
-        <button type="button" className="doc-boton" onClick={() => window.print()} disabled={!e}>Guardar como PDF</button>
+        <span style={{ display: "flex", gap: 8 }}>
+          <EnviarConLiga tipo="proyecto" id={id} />
+          <button type="button" className="doc-boton" onClick={() => window.print()} disabled={!e}>Guardar como PDF</button>
+        </span>
       </div>
       {!e && !error && <p style={{ textAlign: "center", color: "#5b6b76" }}>Armando el estado de cuenta…</p>}
       {error && <p style={{ textAlign: "center", color: "#a0472c" }}>{error}</p>}

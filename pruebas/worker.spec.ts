@@ -11,7 +11,7 @@
  * dos pruebas hacen falta y ninguna sustituye a la otra. */
 
 import { describe, expect, it } from "vitest";
-import worker from "@/worker/index";
+import worker, { conVisitante } from "@/worker/index";
 
 /** El doble de `suite101-api`: cuenta lo que le llegó, no hace nada. */
 function apiDoble() {
@@ -109,5 +109,33 @@ describe("lo demás lo atiende Next", () => {
       const r = await worker.fetch(pedir("/", { headers: { "X-Dominio-Empresa": "acme.com", "X-Org-Empresa": "<script>" } }), conPantalla as never, ctx);
       expect(r.headers.get("Set-Cookie")).toBeNull();
     });
+  });
+});
+
+/* 11-dic-2026 · La liga del estado de cuenta: la API anota la ciudad y la
+ * huella de quien la abre, y por el service binding no le llega `cf`. El
+ * proxy se la pasa, y lo que mande el navegador con esos nombres no cuenta. */
+describe("quien abre la liga del estado de cuenta", () => {
+  const llega = (ruta: string, cf?: Record<string, unknown>) => {
+    const original = new Request(`https://dash.suite101.app/s101${ruta}`, {
+      headers: { "CF-Connecting-IP": "203.0.113.7", "X-Visitante-Ciudad": "Inventada", "X-Visitante-Ip": "1.1.1.1" },
+    });
+    if (cf) Object.defineProperty(original, "cf", { value: cf });
+    const r = new Request(`https://api.local${ruta}`, original);
+    conVisitante(r, original);
+    return r.headers;
+  };
+
+  it("en /publico/ pasa la IP real y la ciudad de Cloudflare, no las que mandó el navegador", () => {
+    const h = llega("/publico/envios/abc", { city: "Ciudad de México", region: "CDMX", country: "MX" });
+    expect(h.get("X-Visitante-Ip")).toBe("203.0.113.7");
+    expect(decodeURIComponent(h.get("X-Visitante-Ciudad") ?? "")).toBe("Ciudad de México");
+    expect(h.get("X-Visitante-Pais")).toBe("MX");
+  });
+
+  it("fuera de /publico/ no pasa nada, y lo inventado se borra", () => {
+    const h = llega("/orgs/demo/proyectos");
+    expect(h.get("X-Visitante-Ip")).toBeNull();
+    expect(h.get("X-Visitante-Ciudad")).toBeNull();
   });
 });
