@@ -18,6 +18,7 @@
  * evitan que un renglón se parta entre dos hojas.
  */
 
+import { EnviarConLiga, LigasEnviadas } from "@/components/envios";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -51,6 +52,8 @@ export default function EstadoDeCuentaPage() {
         </Link>
         {/* 19-nov-2026 · El documento para mandar: portada con el saldo de
             cada proyecto y una hoja por proyecto, con la imagen de taller101. */}
+        <span className="flex gap-2">
+        <EnviarConLiga tipo="cliente" id={id} />
         <Link
           href={`/imprimir/cliente/${id}`}
           data-pdf-cliente
@@ -58,6 +61,7 @@ export default function EstadoDeCuentaPage() {
         >
           <IconPrinter size={15} /> PDF para mandar
         </Link>
+        </span>
       </div>
 
       <p className="print:hidden text-xs text-ink-muted mb-4">
@@ -66,6 +70,9 @@ export default function EstadoDeCuentaPage() {
       </p>
 
       <DocumentoEstadoDeCuenta d={d} />
+
+      {/* 11-dic-2026 · Las ligas que se mandaron de este estado de cuenta, con su bitácora. */}
+      <div className="print:hidden"><LigasEnviadas tipo="cliente" id={id} /></div>
 
       {error && <p className="print:hidden text-xs text-mauve-900 mt-3">{error}</p>}
     </div>

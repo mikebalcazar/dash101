@@ -95,14 +95,20 @@ const cobro = (c: Record<string, unknown>): CobroDelCliente => ({
   cuenta_nombre: (c.cuenta_nombre as string) ?? null,
 });
 
-export async function estadoDeCuenta(cliente_id: string): Promise<EstadoDeCuenta> {
-  const r = await pedir<{
-    cliente: EstadoDeCuenta['cliente'];
-    proyectos: Array<Record<string, unknown>>;
-    otros_pagos: Array<Record<string, unknown>>;
-    totales: { vendido: number; total?: number; cobrado: number; saldo: number; sin_proyecto: number; por_cargar?: number; iva_cobrado?: number };
-  }>(`/orgs/${org()}/clientes/${encodeURIComponent(cliente_id)}/estado-de-cuenta`);
+type CuentaDeLaApi = {
+  cliente: EstadoDeCuenta['cliente'];
+  proyectos: Array<Record<string, unknown>>;
+  otros_pagos: Array<Record<string, unknown>>;
+  totales: { vendido: number; total?: number; cobrado: number; saldo: number; sin_proyecto: number; por_cargar?: number; iva_cobrado?: number };
+};
 
+export async function estadoDeCuenta(cliente_id: string): Promise<EstadoDeCuenta> {
+  return cuentaDesdeApi(await pedir<CuentaDeLaApi>(`/orgs/${org()}/clientes/${encodeURIComponent(cliente_id)}/estado-de-cuenta`));
+}
+
+/** La respuesta de la API (centavos) vuelta estado de cuenta (pesos); la usa
+ *  también la liga congelada (/v/:token). */
+export function cuentaDesdeApi(r: CuentaDeLaApi): EstadoDeCuenta {
   return {
     cliente: r.cliente,
     proyectos: r.proyectos.map((p) => ({

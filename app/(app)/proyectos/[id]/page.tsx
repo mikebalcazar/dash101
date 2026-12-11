@@ -20,6 +20,7 @@ import { LigaDeLaObra } from "@/components/obra-del-proyecto";
 import { FusionarProyecto } from "@/components/fusionar-proyecto";
 import { PlanDePagos } from "@/components/plan-de-pagos";
 import { ConceptosDeCobro } from "@/components/conceptos-de-cobro";
+import { LigasEnviadas } from "@/components/envios";
 import { aDia, delDia } from "@/lib/api/adaptar";
 
 const ESTADO_STYLE: Record<string, string> = {
@@ -451,6 +452,10 @@ export default function ProyectoDetallePage() {
               </div>
             )}
           </div>
+
+          {/* 11-dic-2026 · Los estados de cuenta que se mandaron con liga, y al
+              picar uno, su bitácora (Mike: «abajo del proyecto»). */}
+          <LigasEnviadas tipo="proyecto" id={p.id!} />
 
           {/* ¿Está repetido? Juntar dos proyectos que son el mismo
               (contrato 0.52.0). Mike, 29-sep: «quiero fusionar proyectos». */}

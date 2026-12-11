@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 import { estadoDeCuenta, porCobrar, type EstadoDeCuenta } from "@/lib/estado-cuenta";
 import { estadoDelProyecto, type EstadoDelProyecto } from "@/lib/estado-proyecto";
 import { HojaDeProyecto, Portada, ResumenContinuacion, renglonDe } from "@/components/documento/estado-editorial";
+import { EnviarConLiga } from "@/components/envios";
 
 export default function ImprimirCliente() {
   const { id } = useParams<{ id: string }>();
@@ -54,7 +55,10 @@ export default function ImprimirCliente() {
       <div className="doc-mandos">
         <a href={`/clientes/${id}/estado-de-cuenta`}>← Volver</a>
         <label><input type="checkbox" checked={cerradas} onChange={(e) => setCerradas(e.target.checked)} data-incluir-cerradas /> Incluir obras cerradas</label>
-        <button type="button" className="doc-boton" onClick={() => window.print()} disabled={cargando}>Guardar como PDF</button>
+        <span style={{ display: "flex", gap: 8 }}>
+          <EnviarConLiga tipo="cliente" id={id} />
+          <button type="button" className="doc-boton" onClick={() => window.print()} disabled={cargando}>Guardar como PDF</button>
+        </span>
       </div>
       {cargando && <p style={{ textAlign: "center", color: "#5b6b76" }}>Armando el estado de cuenta…</p>}
       {error && <p style={{ textAlign: "center", color: "#a0472c" }}>{error}</p>}

@@ -164,7 +164,13 @@ function quienVende(r: Record<string, any>): EstadoDelProyecto['empresa'] {
 }
 
 export async function estadoDelProyecto(proyecto_id: string): Promise<EstadoDelProyecto> {
-  const r = await pedir<Record<string, any>>(`/orgs/${org()}/proyectos/${encodeURIComponent(proyecto_id)}/estado`);
+  return estadoDesdeApi(await pedir<Record<string, any>>(`/orgs/${org()}/proyectos/${encodeURIComponent(proyecto_id)}/estado`));
+}
+
+/** La respuesta de la API (en centavos) vuelta estado de cuenta (en pesos).
+ *  Aparte de la lectura porque la liga congelada (/v/:token, 11-dic-2026)
+ *  trae ese mismo JSON guardado y se pinta con lo mismo. */
+export function estadoDesdeApi(r: Record<string, any>): EstadoDelProyecto {
   return {
     generado_at: String(r.generado_at),
     proyecto: {

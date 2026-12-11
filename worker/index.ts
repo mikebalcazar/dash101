@@ -47,6 +47,21 @@ export function aDominioPropio(req: Request, env: { DOMINIO_PROPIO?: string; DOM
   return Response.redirect(`https://${d}${u.pathname}${u.search}`, 301);
 }
 
+/** 11-dic-2026 · Para la liga del estado de cuenta (/publico/envios/…): por el
+ *  service binding la API no recibe la ciudad de Cloudflare, así que se le
+ *  pasa aquí, con la IP para la huella (la API no la guarda). Lo que mande el
+ *  navegador con esos nombres se borra primero: no se le cree. */
+export function conVisitante(r: Request, original: Request): void {
+  for (const k of ['X-Visitante-Ip', 'X-Visitante-Ciudad', 'X-Visitante-Region', 'X-Visitante-Pais']) r.headers.delete(k);
+  if (!new URL(r.url).pathname.startsWith('/publico/')) return;
+  const cf = (original as Request & { cf?: Record<string, unknown> }).cf ?? {};
+  const ip = original.headers.get('CF-Connecting-IP');
+  if (ip) r.headers.set('X-Visitante-Ip', ip);
+  if (cf.city) r.headers.set('X-Visitante-Ciudad', encodeURIComponent(String(cf.city)));
+  if (cf.region) r.headers.set('X-Visitante-Region', encodeURIComponent(String(cf.region)));
+  if (cf.country) r.headers.set('X-Visitante-Pais', String(cf.country));
+}
+
 /** La cookie con la empresa del dominio propio; la lee lib/fuente.ts. */
 export const COOKIE_ORG = 's101_org';
 
@@ -68,6 +83,7 @@ export default {
       u.pathname = u.pathname.slice(PREFIJO.length) || '/';
       const r = new Request(u, req);
       r.headers.set('X-App', 'dash101');
+      conVisitante(r, req);
       return env.API.fetch(r);
     }
     /* 2-oct · la empresa del dominio propio. dash101 se construye para UNA
