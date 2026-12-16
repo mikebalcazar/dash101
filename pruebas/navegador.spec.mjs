@@ -897,10 +897,18 @@ test('21-nov: el proveedor como el proyecto: saldo por pagar en su tarjeta, sus 
     await fb.locator('[aria-label=Alias]').fill('Principal');
     await fb.locator('[aria-label=CLABE]').fill('002 180 00000000001 2');
     await fb.locator('[aria-label=Banco]').fill('Banamex');
+    await fb.locator('[aria-label=Beneficiario]').fill('Maderas del Sur SA');
     await fb.getByRole('button', { name: 'Guardar cuenta' }).click();
     const cb = cuentas.locator('[data-cuenta-bancaria]');
     await cb.first().waitFor({ timeout: 15000 });
     assert.match(await cb.first().innerText(), /Principal · Banamex[\s\S]*002 180 00000000001 2/, 'la cuenta sale con su CLABE legible');
+
+    // 16-dic: «Copiar» copia beneficiario, banco y CLABE (en dígitos pelones).
+    await pag.evaluate(() => { window.__copiado = ''; navigator.clipboard.writeText = (t) => { window.__copiado = t; return Promise.resolve(); }; });
+    await cb.first().locator('[data-copiar-cuenta]').click();
+    const copiado = await pag.evaluate(() => window.__copiado);
+    assert.equal(copiado, 'Beneficiario: Maderas del Sur SA\nBanco: Banamex\nCLABE: 002180000000000012', `Copiar copia los tres datos: ${JSON.stringify(copiado)}`);
+    await cb.first().getByText('Copiada').waitFor({ timeout: 5000 });
     await cb.first().getByTitle('Editar esta cuenta').click();
     fb = cuentas.locator('[data-forma-cuenta-bancaria]');
     await fb.locator('[aria-label=Alias]').fill('Pagos de obra');
