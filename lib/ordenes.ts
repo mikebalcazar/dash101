@@ -145,6 +145,18 @@ export function clabeLegible(clabe: string): string {
   return `${d.slice(0, 3)} ${d.slice(3, 6)} ${d.slice(6, 17)} ${d.slice(17)}`;
 }
 
+/** Los datos de una cuenta para copiar y pegar al pagar (Mike, 16-dic-2026:
+ *  «cuando le das copiar, quiero que copie el nombre de beneficiario, el banco
+ *  y el número de cuenta/clabe»). Una línea por dato que exista; la CLABE en
+ *  dígitos pelones para que al pegarla en el banco no estorben los espacios. */
+export function textoDeCuentaBancaria(c: { beneficiario?: string | null; banco?: string | null; clabe: string }): string {
+  return [
+    c.beneficiario && `Beneficiario: ${c.beneficiario}`,
+    c.banco && `Banco: ${c.banco}`,
+    `CLABE: ${c.clabe.replace(/\D/g, '')}`,
+  ].filter(Boolean).join('\n');
+}
+
 export interface Buzon {
   filas: Orden[];
   /** En PESOS. */

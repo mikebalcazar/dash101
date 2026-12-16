@@ -8,8 +8,9 @@
  * cuadra. */
 
 import { useCallback, useEffect, useState } from "react";
-import { IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
+import { IconCheck, IconCopy, IconPencil, IconPlus, IconTrash } from "@tabler/icons-react";
 import { pedir } from "@/lib/api/cliente";
+import { textoDeCuentaBancaria } from "@/lib/ordenes";
 import { org } from "@/lib/fuente";
 
 interface Cuenta { id: string; alias: string; clabe: string; banco: string | null; beneficiario: string | null; notas: string | null }
@@ -23,6 +24,7 @@ export function CuentasDelProveedor({ proveedorId }: { proveedorId: string }) {
   const [cuentas, setCuentas] = useState<Cuenta[] | null>(null);
   const [editando, setEditando] = useState<string | null>(null); // id, o "nueva"
   const [porBorrar, setPorBorrar] = useState("");
+  const [copiada, setCopiada] = useState(""); // id de la última copiada
   const [aviso, setAviso] = useState("");
 
   const cargar = useCallback(async () => {
@@ -47,6 +49,13 @@ export function CuentasDelProveedor({ proveedorId }: { proveedorId: string }) {
     setAviso(""); setPorBorrar("");
     try { await pedir(ruta(id), { method: "DELETE" }); await cargar(); }
     catch (e) { setAviso(e instanceof Error ? e.message : "No se pudo borrar"); }
+  };
+  /* Copiar beneficiario, banco y CLABE para pegarlos al pagar (Mike,
+   * 16-dic-2026). Si el navegador no deja, los datos están a la vista. */
+  const copiar = async (c: Cuenta) => {
+    setAviso("");
+    try { await navigator.clipboard.writeText(textoDeCuentaBancaria(c)); setCopiada(c.id); setTimeout(() => setCopiada(""), 1500); }
+    catch { setAviso("El navegador no dejó copiar; los datos están a la vista."); }
   };
 
   return (
@@ -81,6 +90,10 @@ export function CuentasDelProveedor({ proveedorId }: { proveedorId: string }) {
                   </>
                 ) : (
                   <>
+                    <button type="button" onClick={() => void copiar(c)} data-copiar-cuenta title="Copiar beneficiario, banco y CLABE"
+                      className={`inline-flex items-center gap-1 text-[11px] ${copiada === c.id ? "text-mint-900" : "text-ink-muted hover:text-ink"}`}>
+                      {copiada === c.id ? <IconCheck size={14} /> : <IconCopy size={14} />} {copiada === c.id ? "Copiada" : "Copiar"}
+                    </button>
                     <button type="button" onClick={() => { setEditando(c.id); setAviso(""); }} title="Editar esta cuenta" className="text-ink-muted hover:text-ink"><IconPencil size={14} /></button>
                     <button type="button" onClick={() => setPorBorrar(c.id)} title="Borrar esta cuenta" className="text-ink-muted hover:text-mauve-900"><IconTrash size={14} /></button>
                   </>

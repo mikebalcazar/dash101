@@ -26,7 +26,7 @@ import { SoltarArchivo } from "@/components/soltar-archivo";
 import { AQuien, BOTON, CAJA, CAJA_NUM, Dinero, ETIQUETA, Estado, Tipo, Vence } from "@/components/ordenes-ui";
 import type { Cuenta } from "@/types/schema";
 import { IconArrowLeft, IconCheck, IconCopy, IconFileText } from "@tabler/icons-react";
-import { clabeLegible, type ProveedorDePago, type ReembolsoA } from "@/lib/ordenes";
+import { clabeLegible, textoDeCuentaBancaria, type ProveedorDePago, type ReembolsoA } from "@/lib/ordenes";
 
 const QUE: Record<EventoOrden["que"], string> = {
   creada: "La pidió",
@@ -448,7 +448,7 @@ function ParaPagarle({ orden, proveedor }: { orden: Orden; proveedor: ProveedorD
                       {c.alias}
                       {c.banco && <span className="text-ink-muted font-normal"> · {c.banco}</span>}
                     </span>
-                    <Copiar texto={c.clabe} />
+                    <Copiar texto={textoDeCuentaBancaria(c)} />
                   </div>
                   <p className="font-mono text-sm tracking-wider text-ink-dim mt-0.5">{clabeLegible(c.clabe)}</p>
                   {c.beneficiario && <p className="text-xs text-ink-muted">A nombre de {c.beneficiario}</p>}
@@ -490,7 +490,7 @@ function ParaReembolsarle({ orden, a }: { orden: Orden; a: ReembolsoA | null }) 
               <span className="text-xs font-medium text-ink-dim">
                 {a.banco || "Cuenta"}
               </span>
-              <Copiar texto={a.clabe} />
+              <Copiar texto={textoDeCuentaBancaria({ beneficiario: a.beneficiario, banco: a.banco, clabe: a.clabe! })} />
             </div>
             <p className="font-mono text-sm tracking-wider text-ink-dim mt-0.5">{clabeLegible(a.clabe)}</p>
             {a.beneficiario && <p className="text-xs text-ink-muted">A nombre de {a.beneficiario}</p>}
@@ -518,13 +518,13 @@ function Copiar({ texto }: { texto: string }) {
       await navigator.clipboard.writeText(texto);
       setListo(true);
       setTimeout(() => setListo(false), 1500);
-    } catch { /* sin portapapeles: la CLABE está a la vista para copiarla a mano */ }
+    } catch { /* sin portapapeles: los datos están a la vista para copiarlos a mano */ }
   };
   return (
     <button
       type="button" onClick={() => void copiar()}
       className="inline-flex items-center gap-1 text-[11px] text-ink-muted hover:text-ink-dim transition"
-      aria-label="Copiar la CLABE"
+      aria-label="Copiar los datos de la cuenta"
     >
       {listo ? <IconCheck size={14} /> : <IconCopy size={14} />} {listo ? "Copiada" : "Copiar"}
     </button>
